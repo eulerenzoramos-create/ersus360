@@ -89,3 +89,4 @@ from models.investsus_execucao import (  # noqa: E402
 )
 from models.vigilancia_alerta import VigAlertaAcompanhamento  # noqa: E402,F401
 from models.fns_portaria_analise import FnsPortariaAnalise, FnsNormaVerificacao, FnsPortariaAnaliseVersao  # noqa: E402,F401
+from models.proposta_ia import PropostaIA, PropostaIAVersao  # noqa: E402,F401

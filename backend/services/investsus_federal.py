@@ -299,6 +299,61 @@ def situacoes_da_fase(fase: str) -> list[str]:
     return [s for s, f in _FASE_POR_SITUACAO.items() if f == fase]
 
 
+# ── Valor aprovado ────────────────────────────────────────────────────────────
+# A lista do InvestSUS só traz "valor" (o valor da proposta). Ele só pode ser lido como aprovado
+# quando a própria situação oficial diz que houve aprovação; antes disso é valor indicado.
+FASES_SEM_APROVACAO = frozenset({"a_cadastrar", "cadastrada", "enviada", "em_analise", "em_diligencia",
+                                 "em_reanalise", "rejeitada"})
+# Fontes automáticas que copiavam o valor da proposta para o aprovado. Valor digitado pelo técnico
+# (cadastro manual) não é alterado.
+_FONTES_VALOR_DERIVADO = frozenset({"investsus", "sincronizacao_browser", "bookmarklet", "relay"})
+
+
+def valor_aprovado_informado(payload) -> float:
+    """valorAprovado quando a fonte oficial o informa de forma explícita (senão 0)."""
+    try:
+        return float((payload or {}).get("valorAprovado") or 0) if isinstance(payload, dict) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def valor_aprovado_da_fonte(payload, valor, situacao) -> float:
+    """Aprovado explícito da fonte; sem ele, o valor da proposta só se a situação oficial já é de aprovação."""
+    explicito = valor_aprovado_informado(payload)
+    if explicito:
+        return explicito
+    fase = fase_de(classificar_situacao(situacao))
+    return 0.0 if fase is None or fase in FASES_SEM_APROVACAO else float(valor or 0)
+
+
+def _fase_da_proposta(p) -> str | None:
+    sit = getattr(p, "situacao_normalizada", None)
+    return fase_de(getattr(sit, "value", sit))
+
+
+def valor_aprovado_efetivo(p) -> float:
+    """Valor aprovado que pode ser exibido e somado. Registros sincronizados antes desta regra guardam o
+    valor indicado como aprovado: em fase sem aprovação oficial ele vale 0 até a fonte informar a aprovação."""
+    v = float(getattr(p, "valor_aprovado", 0) or 0)
+    if v and _fase_da_proposta(p) in FASES_SEM_APROVACAO and getattr(p, "fonte_dado", None) in _FONTES_VALOR_DERIVADO:
+        return valor_aprovado_informado(getattr(p, "payload_original", None))
+    return v
+
+
+def situacao_valor_aprovado(p) -> dict:
+    """Como a tela deve ler o campo Aprovado."""
+    fase = _fase_da_proposta(p)
+    efetivo = valor_aprovado_efetivo(p)
+    gravado = float(getattr(p, "valor_aprovado", 0) or 0)
+    if fase in FASES_SEM_APROVACAO:
+        if efetivo:
+            return {"codigo": "pendente_validacao", "valor_gravado": gravado,
+                    "texto": "Pendente de validação: a situação oficial ainda não é de aprovação"}
+        return {"codigo": "sem_aprovacao", "valor_gravado": gravado,
+                "texto": f"Sem aprovação oficial ({getattr(p, 'situacao_original', None) or FASES[fase]})"}
+    return {"codigo": "aprovado" if efetivo else "nao_informado", "valor_gravado": gravado, "texto": None}
+
+
 # ── Alertas de movimentação ───────────────────────────────────────────────────
 
 _ALERTA_POR_FASE: dict[str, tuple[str, str, str]] = {

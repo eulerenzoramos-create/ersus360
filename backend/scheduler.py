@@ -630,6 +630,15 @@ async def _job_fns_portarias_ia() -> None:
             logger.info("[Scheduler] Portarias FNS: %s dispositivos conferem, divergem %s, indisponíveis %s",
                         r["conferem"], r["nao_conferem"], len(r["indisponiveis"]))
             municipios = (await db.execute(select(Municipio).where(Municipio.situacao == "ativo"))).scalars().all()
+        from services import propostas_ia
+        for mun in municipios:
+            try:
+                async with AsyncSessionLocal() as db:
+                    n = await propostas_ia.alertar_mudancas_normativas(db, mun.id)
+                if n:
+                    logger.info("[Scheduler] Propostas IA %s: %s alerta(s) normativo(s)", mun.codigo_ibge, n)
+            except Exception as exc:
+                logger.error("[Scheduler] Propostas IA %s: %s", mun.codigo_ibge, exc, exc_info=True)
         ano = _date.today().year
         for mun in municipios:
             for exercicio in (ano, ano - 1):
