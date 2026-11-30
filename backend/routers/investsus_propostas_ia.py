@@ -31,6 +31,7 @@ from models.proposta_ia import PropostaIA, PropostaIAVersao
 from routers.auth import ip_de
 from routers.investsus import DbDep, UserDep, _municipio_id
 from services import investsus_federal as fed
+from services import propostas_acoes as acoes_svc
 from services import propostas_documentos as docs
 from services import propostas_ia as ag
 from services import propostas_normas as P
@@ -79,7 +80,7 @@ def _dict(p, el: PropostaIA | None, d: dict | None) -> dict:
                   "vedacoes": [{"rotulo": v[1], **P.citar(v[2])} for v in r["vedacoes"]],
                   "documentos": [{**x, "norma": P.citar(x["dispositivo"])} for x in r["documentos"]],
                   "dispositivos": [P.citar(k) for k in r["dispositivos"]], "requer_saldo": "saldo_bloco" in r["requisitos"],
-                  "requer_emergencia": bool(r["requisitos"]), "observacao": r.get("observacao"),
+                  "requer_emergencia": bool(r["requisitos"]), "opcoes_acoes": acoes_svc.opcoes(chave), "observacao": r.get("observacao"),
                   "norma": P.N.NORMAS[r["norma"]] if r["norma"] else None, "conferido_em": P.CONFERIDO_EM},
         "elaboracao": None, "documentos": [], "aviso": ag.AVISO,
         "link_investsus": "https://investsus.saude.gov.br/",
@@ -168,6 +169,8 @@ class EdicaoIn(BaseModel):
     plano: list[dict] | None = None
     declaracoes: dict | None = None
     documentos: dict[str, dict] | None = None
+    acoes: list[dict] | None = None             # opções da aba Ações (services/propostas_acoes)
+    montar_pelas_acoes: bool = False            # refaz o plano de aplicação e as metas com as ações
     confirmar: dict[str, bool] | None = None    # {código da checagem: confirmado} — só propostas_ia.CONFIRMAVEIS
     versao: int | None = Field(None, description="versão que a tela estava editando")
 
@@ -208,7 +211,7 @@ async def editar(proposta_id: int, body: EdicaoIn, request: Request, db: DbDep, 
         mudou.append("campos")
     if body.metas is not None:
         el.metas = [{**{k: m.get(k) for k in ("tipo", "descricao", "indicador", "forma_apuracao", "acoes", "quantidade", "unidade",
-                                              "linha_base", "codigo_meta_pms", "fonte")},
+                                              "linha_base", "codigo_meta_pms", "fonte", "acao_id")},
                      "origem": "ia" if m.get("origem") == "ia" else "pessoa",
                      "avisos": m.get("avisos") if m.get("origem") == "ia" else []} for m in body.metas[:60]]
         mudou.append("metas")
@@ -250,14 +253,35 @@ async def editar(proposta_id: int, body: EdicaoIn, request: Request, db: DbDep, 
                 conf.pop(k, None)
         el.declaracoes = {**(el.declaracoes or {}), "confirmacoes": conf}
         mudou.append("confirmação de " + ", ".join(body.confirmar))
+    if body.acoes is not None:
+        mudou.append("ações")
+    if body.montar_pelas_acoes:
+        mudou.append("plano e metas montados pelas ações")
     if not mudou:
         raise HTTPException(422, "Nada para salvar.")
+    d = await ag.diagnosticar(db, p, user)
+    if body.acoes is not None:
+        pms = d["info"]["pms"]
+        try:
+            itens = acoes_svc.normalizar(body.acoes, d["regra"],
+                                         set(ag.cnes_disponiveis(d)) | {u.cnes for u in p.unidades if u.cnes},
+                                         set(pms.get("metas") or {}), set(pms.get("acoes") or {}))
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        for a in itens:
+            a["descricao"], a["forma_descricao"] = ag.sem_dado_pessoal(a["descricao"]), ag.sem_dado_pessoal(a["forma_descricao"])
+            if a["acao"].startswith("pas:"):      # guarda o nome: a PAS pode mudar depois
+                a["rotulo_pas"] = pms["acoes"][a["acao"][4:]]["descricao"][:400]
+        el.declaracoes = {**(el.declaracoes or {}), "acoes": itens}
+    if body.montar_pelas_acoes:
+        if not (el.declaracoes or {}).get("acoes"):
+            raise HTTPException(422, "Marque pelo menos uma ação.")
+        ag.montar_pelas_acoes(el, d)
     if el.estado == "aprovada":
         el.estado, el.aprovado_por, el.aprovado_em = "em_revisao", None, None
         mudou.append("aprovação anterior cancelada pela edição")
     elif el.estado == "em_elaboracao":
         el.estado = "em_revisao"
-    d = await ag.diagnosticar(db, p, user)
     el.regra = d["regra"]
     ag.aplicar_campos_de_dado(p, el, d)
     el.validacao = await ag.validar(db, p, el, d)

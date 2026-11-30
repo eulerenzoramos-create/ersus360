@@ -13,6 +13,7 @@ from xml.sax.saxutils import escape
 from models.investsus import PropostaInvestSUS
 from models.proposta_ia import PropostaIA
 from services import investsus_federal as fed
+from services import propostas_acoes as A
 from services import propostas_ia as ag
 from services import propostas_normas as P
 
@@ -83,6 +84,20 @@ def _metas(el: PropostaIA) -> Secao:
                  (["Meta", "Indicador", "Linha de base", "Quantidade", "Ações", "Fonte"], linhas) if linhas else None)
 
 
+def _acoes(el: PropostaIA) -> list[Secao]:
+    acoes = (el.declaracoes or {}).get("acoes") or []
+    if not acoes:
+        return []
+    pas = {a["codigo"]: a for a in (el.contexto or {}).get("acoes_pas") or []}
+    linhas = []
+    for a in acoes:
+        q = A.total_quantidade(a)
+        linhas.append([A.rotulo(a, el.regra, pas) or "[INFORMAR]", A.forma(a) or "[INFORMAR]", ", ".join(a["cnes"]) or "[INFORMAR]",
+                       f"{A.numero(q)} {a['unidade']}" if q and a.get("unidade") else "[INFORMAR]",
+                       A.periodo(a) or "[INFORMAR]", ag.brl(A.valor(a)) if A.valor(a) else "[INFORMAR]"])
+    return [Secao("Execução das ações", [], (["Ação", "Forma de execução", "CNES", "Quantidade", "Período", "Valor"], linhas))]
+
+
 def _plano(p: PropostaInvestSUS, el: PropostaIA) -> Secao:
     r = P.regra(el.regra)
     fin = {k: b for k, b, _ in r["finalidades"]}
@@ -109,12 +124,12 @@ def montar(tipo: str, p: PropostaInvestSUS, el: PropostaIA, municipio) -> list[S
     ident = _campos(el, ["identificacao", "municipio_fundo"])
     if tipo == "proposta_tecnica":
         return ident + _campos(el, ["objeto", "diagnostico", "justificativa", "objetivo_geral", "objetivos_especificos",
-                                    "publico", "estabelecimentos"]) + [_metas(el)] + \
+                                    "publico", "estabelecimentos"]) + [_metas(el)] + _acoes(el) + \
             _campos(el, ["acoes", "resultados"]) + [_plano(p, el)] + \
             _campos(el, ["aplicacao_despesas", "cronograma_execucao", "cronograma_financeiro", "fundamentacao", "vinculo_pms",
                          "vinculo_pas", "documentos"])
     if tipo == "plano_trabalho":
-        return ident + _campos(el, ["objeto", "objetivo_geral", "objetivos_especificos", "justificativa"]) + [_metas(el)] + \
+        return ident + _campos(el, ["objeto", "objetivo_geral", "objetivos_especificos", "justificativa"]) + [_metas(el)] + _acoes(el) + \
             _campos(el, ["acoes", "aplicacao_despesas", "estabelecimentos", "cronograma_execucao", "cronograma_financeiro"]) + \
             [_plano(p, el)]
     if tipo == "plano_aplicacao":
