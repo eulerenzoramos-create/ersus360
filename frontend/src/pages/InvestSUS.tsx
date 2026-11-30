@@ -10,12 +10,13 @@ import { INVESTSUS_API, cabecalhosInvestSUS, capturarLimites } from "../componen
 import { LimitesInvestSUS, AbaLimites } from "../components/investsus/LimitesInvestSUS";
 import { ExecucaoFinanceira, AlertasExecucao, RelatoriosExecucao, RepassesPlanos, baixar } from "./InvestSUSExecucao";
 import RegularizacaoContas from "../components/investsus/RegularizacaoContas";
+import { ElaborarPropostaIA, OportunidadesCaptacao } from "../components/investsus/ElaborarPropostaIA";
 import MonitoramentoExecucao, { capturarMonitoramento } from "../components/investsus/MonitoramentoExecucao";
 import {
   Landmark, Plus, RefreshCw, AlertTriangle, CheckCircle2, Clock,
   ChevronDown, ChevronRight, FileText, Upload, Search, X, Check,
   TrendingUp, DollarSign, BarChart3, Bell, Info, Eye, Calendar,
-  Building2, ClipboardList, Activity, Filter, Download, Users, Wrench, ShieldCheck, History, ArrowDownWideNarrow,
+  Building2, ClipboardList, Activity, Filter, Download, Users, Wrench, ShieldCheck, History, ArrowDownWideNarrow, Sparkles,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -1163,6 +1164,7 @@ function RecursosDisponiveis({ municipio_id, onSincronizar }: { municipio_id: nu
   return (
     <>
     <TetosMunicipais onSincronizar={onSincronizar} />
+    <OportunidadesCaptacao />
     <div style={{ fontSize: 12, fontWeight: 700, color: "#6b7280", margin: "4px 0 8px" }}>Cadastros auxiliares</div>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
       {/* Parlamentares */}
@@ -1287,6 +1289,7 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
   const [addParecer, setAddParecer] = useState(false);
   const [addPagamento, setAddPagamento] = useState(false);
   const [addAtualizacao, setAddAtualizacao] = useState(false);
+  const [elaborandoIA, setElaborandoIA] = useState(false);
   const [atualizandoSituacao, setAtualizandoSituacao] = useState(false);
   const [novaSituacao, setNovaSituacao] = useState("");
   const [parecerForm, setParecerForm] = useState({
@@ -1326,6 +1329,9 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
 
   if (isLoading || !p) return <div style={{ padding: 40, textAlign: "center", color: "#9ca3af" }}>Carregando...</div>;
 
+  if (elaborandoIA) return <ElaborarPropostaIA id={id} pareceres={p.pareceres ?? []}
+    onVoltar={() => { setElaborandoIA(false); qc.invalidateQueries({ queryKey: ["investsus-proposta", id] }); }} />;
+
   const secoesConfig = [
     { key: "interno",     label: `Informações Internas — ${p.modalidade_rotulo ?? "modalidade"} · ${p.fase_rotulo ?? "fase"}` },
     { key: "execucao",    label: "Execução Física e Financeira" },
@@ -1357,7 +1363,10 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
           </div>
           <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>{p.entidade_nome}</div>
         </div>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" as const, justifyContent: "flex-end" }}>
+          <button style={S.btn("#6d28d9")} onClick={() => setElaborandoIA(true)}>
+            <Sparkles size={12} /> ELABORAR PROPOSTA COM IA
+          </button>
           <button style={S.btn("#1e3a5f")} onClick={() => setAtualizandoSituacao(v => !v)}>
             <RefreshCw size={12} /> Atualizar Situação
           </button>
@@ -1370,7 +1379,8 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
       {/* Valores */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: 14 }}>
         <KPICard label="Indicado"   valor={fmt(p.valor_indicado)}  cor={CORES.indicado} />
-        <KPICard label="Aprovado"   valor={fmt(p.valor_aprovado)}  cor={CORES.aprovado} />
+        <KPICard label="Aprovado"   valor={fmt(p.valor_aprovado)}  cor={CORES.aprovado}
+          sub={p.valor_aprovado_situacao?.texto ?? undefined} />
         <KPICard label="Empenhado"  valor={fmt(p.valor_empenhado)} cor={CORES.pago} />
         <KPICard label="Pago"       valor={fmt(p.valor_pago)}      cor={CORES.executado} />
       </div>
@@ -4164,7 +4174,7 @@ export default function InvestSUS() {
           <Landmark size={20} color="#1e3a5f" />
           <div>
             <div style={{ fontSize: 18, fontWeight: 800, color: "#1e3a5f", lineHeight: 1.2 }}>InvestSUS</div>
-            <div style={{ fontSize: 11, color: "#6b7280" }}>Emendas, Propostas e Execução · FMS Apuí/AM</div>
+            <div style={{ fontSize: 11, color: "#6b7280" }}>Emendas, Propostas e Execução · FMS {localStorage.getItem("ersus_municipio") ?? ""}</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>

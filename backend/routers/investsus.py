@@ -315,7 +315,8 @@ def _prop_dict(p: PropostaInvestSUS) -> dict:
         "acao_orcamentaria": p.acao_orcamentaria,
         "valor_indicado": p.valor_indicado,
         "valor_proposta": p.valor_proposta,
-        "valor_aprovado": p.valor_aprovado,
+        "valor_aprovado": fed.valor_aprovado_efetivo(p),
+        "valor_aprovado_situacao": fed.situacao_valor_aprovado(p),
         "valor_empenhado": p.valor_empenhado,
         "valor_pago": p.valor_pago,
         "valor_executado": p.valor_executado,
@@ -366,7 +367,7 @@ FASES_DESCONSIDERADAS = {"cancelada", "rejeitada"}
 
 def _saldo_a_receber(p: PropostaInvestSUS) -> float:
     """Quanto da emenda ainda falta o FNS repassar: aprovado (ou indicado, se ainda não aprovado) − pago."""
-    base = p.valor_aprovado or p.valor_indicado or 0
+    base = fed.valor_aprovado_efetivo(p) or p.valor_indicado or 0
     return max(0.0, base - (p.valor_pago or 0))
 
 
@@ -446,7 +447,7 @@ async def dashboard(
 
     total_indicado = sum(p.valor_indicado for p in props)
     total_proposta = sum(p.valor_proposta for p in props)
-    total_aprovado = sum(p.valor_aprovado for p in props)
+    total_aprovado = sum(fed.valor_aprovado_efetivo(p) for p in props)
     total_empenhado = sum(p.valor_empenhado for p in props)
     total_pago = sum(_pago(p) for p in props)
     total_executado = sum(p.valor_executado for p in props)
@@ -486,10 +487,10 @@ async def dashboard(
         por_situacao[sn] = por_situacao.get(sn, 0) + 1
 
         pnome = (p.programa.nome if p.programa else None) or "Não informado"
-        por_programa[pnome] = por_programa.get(pnome, 0) + p.valor_aprovado
+        por_programa[pnome] = por_programa.get(pnome, 0) + fed.valor_aprovado_efetivo(p)
 
         comp = p.componente or "Não informado"
-        por_componente[comp] = por_componente.get(comp, 0) + p.valor_aprovado
+        por_componente[comp] = por_componente.get(comp, 0) + fed.valor_aprovado_efetivo(p)
 
         te = p.tipo_emenda.value if p.tipo_emenda else "outro"
         por_tipo[te] = por_tipo.get(te, 0) + p.valor_indicado
@@ -499,7 +500,7 @@ async def dashboard(
                                              "valor_pago": 0.0, "saldo_a_receber": 0.0})
         acc["qtd"] += 1
         acc["valor_indicado"] += p.valor_indicado
-        acc["valor_aprovado"] += p.valor_aprovado
+        acc["valor_aprovado"] += fed.valor_aprovado_efetivo(p)
         acc["valor_pago"] += _pago(p)
         acc["saldo_a_receber"] += _saldo_a_receber(p)
 
@@ -853,21 +854,32 @@ async def detalhe_proposta(proposta_id: int, db: DbDep, user: UserDep):
     return d
 
 
+def _brl_txt(v: float) -> str:
+    return "R$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _verificar_consistencia(p: PropostaInvestSUS) -> list[dict]:
     issues = []
+    va = fed.situacao_valor_aprovado(p)
+    if va["texto"] and va["valor_gravado"] > 0:
+        issues.append({"tipo": "valor_aprovado", "nivel": "atencao",
+                       "msg": (f"O registro trazia {_brl_txt(va['valor_gravado'])} como aprovado, mas a situação oficial "
+                               f"é “{p.situacao_original or '—'}”. Esse é o valor indicado; só vira aprovado "
+                               "quando o InvestSUS informar a aprovação.")})
+    aprovado = fed.valor_aprovado_efetivo(p)
     # DigiSUS
     if not p.digisus_diretriz:
         issues.append({"tipo": "digisus", "nivel": "atencao", "msg": "Sem vinculação à diretriz do DigiSUS/PAS"})
     # Unidades vs total
     if p.unidades:
         total_u = sum(u.valor_destinado for u in p.unidades)
-        if p.valor_aprovado > 0 and abs(total_u - p.valor_aprovado) > 1:
+        if aprovado > 0 and abs(total_u - aprovado) > 1:
             issues.append({"tipo": "valores", "nivel": "atencao",
-                           "msg": f"Soma das unidades (R$ {total_u:,.2f}) difere do valor aprovado (R$ {p.valor_aprovado:,.2f})"})
+                           "msg": f"Soma das unidades (R$ {total_u:,.2f}) difere do valor aprovado (R$ {aprovado:,.2f})"})
     # Naturezas vs aprovado
     if p.naturezas_despesa:
         total_nd = sum(nd.valor_previsto for nd in p.naturezas_despesa)
-        if p.valor_aprovado > 0 and abs(total_nd - p.valor_aprovado) > 1:
+        if aprovado > 0 and abs(total_nd - aprovado) > 1:
             issues.append({"tipo": "valores", "nivel": "atencao",
                            "msg": f"Soma das naturezas de despesa difere do valor aprovado"})
     return issues
@@ -1564,7 +1576,7 @@ async def _dados_relatorio(db, mid: int, exercicio, situacao, modalidade, fase, 
         parl = p.parlamentar
         # Repassado: parcelas FNS registradas; sem parcelas, o valor pago informado pelo InvestSUS
         repassado = ex.recebido_fns(p, p.pagamentos_investsus or [])["valor"]
-        vglobal = modelo.valor_global(p.valor_aprovado, p.valor_proposta, p.valor_indicado)
+        vglobal = modelo.valor_global(fed.valor_aprovado_efetivo(p), p.valor_proposta, p.valor_indicado)
         programa = (p.programa.nome if p.programa else None) or p.acao_orcamentaria or p.componente
         tipo_of = modelo.tipo_oficial_de(p.payload_original)
         tipo, tipo_origem = modelo.classificar_tipo(mod, p.componente, tipo_of, modelo.programas_oficiais_de(p))
@@ -1598,7 +1610,7 @@ async def _dados_relatorio(db, mid: int, exercicio, situacao, modalidade, fase, 
             "valor_repassado": repassado,
             "perc_repassado": round(repassado / vglobal * 100, 1) if vglobal else None,
             "valor_indicado": p.valor_indicado,
-            "valor_aprovado": p.valor_aprovado,
+            "valor_aprovado": fed.valor_aprovado_efetivo(p),
             "valor_empenhado": p.valor_empenhado,
             "valor_pago": p.valor_pago,
             "valor_executado": p.valor_executado,
@@ -1627,7 +1639,7 @@ async def _dados_relatorio(db, mid: int, exercicio, situacao, modalidade, fase, 
         "total_global": round(sum(ln["valor_global"] or 0 for ln in linhas), 2),
         "total_repassado": round(sum(ln["valor_repassado"] for ln in linhas), 2),
         "total_indicado": sum(p.valor_indicado or 0 for p in props),
-        "total_aprovado": sum(p.valor_aprovado or 0 for p in props),
+        "total_aprovado": sum(fed.valor_aprovado_efetivo(p) for p in props),
         "total_empenhado": sum(p.valor_empenhado or 0 for p in props),
         "total_pago": sum(p.valor_pago or 0 for p in props),
         "total_executado": sum(p.valor_executado or 0 for p in props),
@@ -1937,6 +1949,9 @@ async def aplicar_propostas_federais(dados: dict, mid: int, db, origem: str) -> 
                 prop.valor_proposta = valor_global
             if item.get("valor_aprovado"):
                 prop.valor_aprovado = float(item["valor_aprovado"])
+            elif fed.fase_de(sit_val) in fed.FASES_SEM_APROVACAO and \
+                    prop.fonte_dado in fed._FONTES_VALOR_DERIVADO:
+                prop.valor_aprovado = 0.0  # antes era cópia do valor indicado
             # Com os repasses oficiais já importados (detalhe da proposta), o valor pago é a
             # soma deles — a lista não deve sobrescrevê-lo com o valor integral estimado.
             if valor_pago and not (await db.execute(select(func.count(PagamentoInvestSUS.id)).where(

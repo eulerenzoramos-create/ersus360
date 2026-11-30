@@ -351,7 +351,7 @@ def valor_comprometido(p: Any) -> tuple[float, str]:
     Aprovado; se ainda não aprovado, valor da proposta; se ainda não cadastrada, indicado."""
     for campo, rotulo in (("valor_aprovado", "aprovado"), ("valor_proposta", "proposta"),
                           ("valor_indicado", "indicado")):
-        v = float(getattr(p, campo, 0) or 0)
+        v = fed.valor_aprovado_efetivo(p) if campo == "valor_aprovado" else float(getattr(p, campo, 0) or 0)
         if v > 0:
             return v, rotulo
     return 0.0, "sem_valor"
@@ -374,7 +374,7 @@ def _linha(p: Any, modalidade: str) -> dict:
             "situacao": sit, "fase": fed.fase_de(sit), "objeto": (p.objeto or "")[:160] or None,
             "valor": round(v, 2), "estagio": estagio,
             "valor_solicitado": round(float(getattr(p, "valor_proposta", 0) or getattr(p, "valor_indicado", 0) or 0), 2),
-            "valor_aprovado": round(float(getattr(p, "valor_aprovado", 0) or 0), 2),
+            "valor_aprovado": round(fed.valor_aprovado_efetivo(p), 2),
             "valor_empenhado": round(float(getattr(p, "valor_empenhado", 0) or 0), 2),
             "valor_pago": round(float(getattr(p, "valor_pago", 0) or 0), 2),
             "situacao_oficial": getattr(p, "situacao_original", None),
@@ -428,7 +428,7 @@ def montar_painel(tetos: dict[str, dict], propostas: Iterable[Any], modalidade_d
             else:
                 g["propostas"].append(linha)
                 g["valor_solicitado"] += linha["valor"]
-                g["valor_aprovado"] += float(p.valor_aprovado or 0)
+                g["valor_aprovado"] += fed.valor_aprovado_efetivo(p)
                 g["valor_pago"] += float(p.valor_pago or 0)
             continue
         comp = componente_do_teto(p)

@@ -516,7 +516,7 @@ async def ficha(proposta_id: int, db: DbDep, u: SessaoMunicipal):
         "modalidade_oficial": p.modalidade or fed.modalidade_de_tipo_emenda(
             p.tipo_emenda.value if p.tipo_emenda else None),
             "tipo_financiamento": p.tipo_financiamento, "valor_indicado": p.valor_indicado,
-            "valor_aprovado": p.valor_aprovado, "portaria_numero": p.portaria_numero,
+            "valor_aprovado": fed.valor_aprovado_efetivo(p), "portaria_numero": p.portaria_numero,
             "conta_bancaria_proposta": p.conta_bancaria, "fonte_dado": p.fonte_dado,
             "ultima_consulta_investsus": _str(p.ultima_consulta_investsus),
         },
@@ -551,7 +551,7 @@ async def ficha(proposta_id: int, db: DbDep, u: SessaoMunicipal):
             "municipio": u.municipio, "tipo_beneficiario": p.entidade_natureza_juridica or p.entidade_esfera,
             "cnpj": p.entidade_cnpj or u.municipio_cnpj_fundo, "numero_proposta": p.numero_proposta,
             "finalidade": p.finalidade or p.justificativa or p.resultados_esperados,
-            "objeto": p.objeto, "valor": p.valor_aprovado or p.valor_proposta or p.valor_indicado,
+            "objeto": p.objeto, "valor": fed.valor_aprovado_efetivo(p) or p.valor_proposta or p.valor_indicado,
             "parlamentar": p.parlamentar.nome if p.parlamentar else None,
         },
     }

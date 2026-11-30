@@ -184,7 +184,7 @@ def resumo_ficha(p: Any, ficha: Any | None, acoes: list[Any], lancs: list[Any], 
     t = totais_lancamentos(lancs)
     rec = recebido_fns(p, pagamentos)
     mv = totais_movimentos(movs)
-    aprovado = _r(float(getattr(p, "valor_aprovado", 0) or 0))
+    aprovado = _r(fed.valor_aprovado_efetivo(p))
     valor_plano = _r(sum(float(a.valor_previsto_atual or 0) for a in ativas))
     plano_original = _r(sum(float(a.valor_previsto_original or 0) for a in ativas))
     saldo_fin = _r(mv["saldo_inicial"] + rec["valor"] + mv["rendimento"] - t["pago"] - mv["devolucao"] - mv["outra_saida"])

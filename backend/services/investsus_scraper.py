@@ -145,7 +145,7 @@ def _normalizar_proposta(raw: dict, cnpj: str) -> dict:
         "tipo_raw":           tipo_proposta,
         "parlamentar":        parlamentar,
         "valor_global":       valor,
-        "valor_aprovado":     float(raw.get("valorAprovado") or valor or 0),
+        "valor_aprovado":     fed.valor_aprovado_da_fonte(raw, valor, situacao),
         "valor_repassado":    float(raw.get("valorRepassado") or raw.get("valorPago") or 0),
         "valor_executado":    float(raw.get("valorExecutado") or 0),
         "situacao_raw":       situacao or "",
@@ -310,7 +310,8 @@ def normalizar_item_tela(item: dict, cnpj: str) -> dict:
         "tipo_financiamento": financiamento,
         "parlamentar":        str(item.get("parlamentar") or item.get("nomeAutor") or ""),
         "valor_global":       valor,
-        "valor_aprovado":     valor,
+        "valor_aprovado":     fed.valor_aprovado_da_fonte(
+            item, valor, item.get("situacao_raw") or item.get("situacao") or item.get("fase")),
         "valor_repassado":    float(pago) if pago else 0.0,
         "valor_executado":    float(item.get("valor_executado") or 0),
         "situacao_raw":       str(item.get("situacao_raw") or item.get("situacao") or item.get("fase") or ""),

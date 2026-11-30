@@ -29,6 +29,7 @@ from models.fns_origem import FnsPagamentoDetalhe
 from models.fns_portaria_analise import FnsNormaVerificacao, FnsPortariaAnalise, FnsPortariaAnaliseVersao
 from models.transferencia_fns import TransferenciaFns
 from services import fns_portarias_normas as N
+from services import propostas_normas  # noqa: F401 — registra as normas do agente de propostas na base
 
 logger = logging.getLogger(__name__)
 
@@ -983,7 +984,7 @@ async def consultar_aplicacao(db: AsyncSession, municipio_id: int | None, ibge: 
         raise LookupError("Portaria não encontrada nas transferências do exercício.")
     estado = await _estado_normas(db)
     base = [{"chave": k, **N.citar(k), "conferido_no_texto_oficial": (estado.get(k) or {}).get("confere", "manual 16/11/2026")}
-            for k, d in N.DISPOSITIVOS.items() if d.get("tema") != "equipes_aps"]
+            for k, d in N.DISPOSITIVOS.items() if d.get("tema") != "equipes_aps" and d.get("tema") != "propostas"]
     texto = (f"<analise_portaria>\n{json.dumps(_contexto_ia(r), ensure_ascii=False, default=str)}\n</analise_portaria>\n\n"
              f"<base_normativa>\n{json.dumps(base, ensure_ascii=False)}\n</base_normativa>\n\n"
              f"Data de hoje: {date.today().strftime('%d/%m/%Y')}\n"
