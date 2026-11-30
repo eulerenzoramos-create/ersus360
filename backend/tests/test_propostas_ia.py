@@ -364,6 +364,125 @@ async def test_saldo_do_bloco_acima_dos_repasses_impede(db_session, municipio):
     assert {c["codigo"]: c["situacao"] for c in r["elaboracao"]["validacao"]["checagens"]}["saldo_bloco"] == "impedimento"
 
 
+# ── Aba Ações ─────────────────────────────────────────────────────────────────
+
+def _acao(**kw):
+    return {**dict(id="a1", acao="exame_esp", forma="prestador", cnes=["6820662"], quantidade=40, unidade="exames",
+                   periodicidade="mes", inicio="2026-12", meses=3, meta_pms="1.1.1", desembolso="mensal",
+                   despesas=[{"natureza": "339039", "valor": 335013.5}]), **kw}
+
+
+def _duas():
+    return [_acao(), _acao(id="a2", acao="manutencao_hospital", forma="direta", unidade="meses de manutenção", quantidade=3,
+                           periodicidade="total", meta_pms=None, desembolso="unica",
+                           despesas=[{"natureza": "339030", "valor": 335013.5}])]
+
+
+async def _acoes(db, p, u, itens, montar=True):
+    return await rt.editar(p.id, rt.EdicaoIn(acoes=itens, montar_pelas_acoes=montar), REQ, db, u)
+
+
+async def test_acoes_montam_plano_metas_e_cronogramas(db_session, municipio, monkeypatch):
+    await _base_municipal(db_session, municipio)
+    p = await _piloto(db_session, municipio)
+    u = _usuario(municipio.id)
+    e = (await _acoes(db_session, p, u, _duas()))["elaboracao"]
+    assert {(x["natureza"], x["finalidade"], x["valor"]) for x in e["plano"]} == \
+        {("339039", "10_I", 335013.5), ("339030", "outras", 335013.5)}
+    m = e["metas"][0]
+    assert m["quantidade"] == 120 and m["unidade"] == "exames" and m["codigo_meta_pms"] == "1.1.1"   # 40/mês × 3
+    assert "12/2026 a 02/2027 (3 meses)" in e["campos"]["cronograma_execucao"]["texto"]
+    fin = e["campos"]["cronograma_financeiro"]["texto"]
+    assert "3 parcela(s) de R$ 111.671,17 (a última de R$ 111.671,16)" in fin and "R$ 670.027,00" in fin
+    d = e["declaracoes"]
+    assert d["finalidades"] == ["10_I", "outras"] and d["metas_pms"] == ["1.1.1"] and d["cnes_beneficiados"][0]["cnes"] == "6820662"
+    cod = {c["codigo"]: c["situacao"] for c in e["validacao"]["checagens"]}
+    assert cod["acoes"] == "ok" and cod["plano_soma"] == "ok" and cod["outras_50"] == "ok" and "acoes_plano" not in cod
+    # refazer não duplica metas e mantém a meta de outra origem
+    e = (await rt.editar(p.id, rt.EdicaoIn(metas=[*e["metas"], {"tipo": "qualitativa", "descricao": "Outra", "origem": "pessoa"}]),
+                         REQ, db_session, u))["elaboracao"]
+    e = (await _acoes(db_session, p, u, _duas()))["elaboracao"]
+    assert len(e["metas"]) == 3 and sum(1 for x in e["metas"] if x.get("acao_id")) == 2
+    # a IA recebe a decisão do município e os documentos trazem a execução
+    chamadas = _ia(monkeypatch, _resposta_ia(metas=[]))
+    p2, el = await _gerar(db_session, p, u)
+    assert "Exames e diagnósticos especializados" in chamadas[0] and '"quantidade_total": 120.0' in chamadas[0]
+    assert len(el.metas) == 3
+    import io
+    from docx import Document
+    doc = Document(io.BytesIO(docs.gerar("plano_trabalho", "docx", p2, el, municipio)[0]))
+    assert any("Execução das ações" in x.text for x in doc.paragraphs)
+    assert docs.gerar("proposta_tecnica", "pdf", p2, el, municipio)[0][:4] == b"%PDF"
+
+
+async def test_acoes_incompletas_ou_divergentes_aparecem_na_validacao(db_session, municipio):
+    await _base_municipal(db_session, municipio)
+    p = await _piloto(db_session, municipio)
+    u = _usuario(municipio.id)
+    e = (await _acoes(db_session, p, u, [{"id": "x", "acao": "cirurgia_eletiva"}], montar=False))["elaboracao"]
+    ck = {c["codigo"]: c for c in e["validacao"]["checagens"]}
+    assert ck["acoes"]["situacao"] == "pendente" and "forma de execução" in ck["acoes"]["detalhe"]
+    assert ck["acoes_valor"]["situacao"] == "ajuste" and "[INFORMAR" in e["campos"]["cronograma_execucao"]["texto"]
+    await _acoes(db_session, p, u, _duas())
+    e = (await rt.editar(p.id, rt.EdicaoIn(plano=[{"natureza": "339039", "finalidade": "10_I", "valor": VALOR}]), REQ, db_session, u))["elaboracao"]
+    assert {c["codigo"]: c["situacao"] for c in e["validacao"]["checagens"]}["acoes_plano"] == "ajuste"
+    # limpar as ações limpa o cronograma automático; texto da equipe fica
+    e = (await rt.editar(p.id, rt.EdicaoIn(acoes=[], campos={"cronograma_financeiro": {"texto": "Meu texto"}}), REQ, db_session, u))["elaboracao"]
+    assert e["campos"]["cronograma_execucao"]["texto"] == "" and e["campos"]["cronograma_financeiro"]["texto"] == "Meu texto"
+
+
+async def test_acao_da_pas_e_forma_descrita(db_session, municipio):
+    await _base_municipal(db_session, municipio)
+    p = await _piloto(db_session, municipio)
+    e = (await _acoes(db_session, p, _usuario(municipio.id), [_acao(
+        acao="pas:A1", finalidade="10_I", forma="outra", forma_descricao="Carreta de exames")]))["elaboracao"]
+    assert e["metas"][0]["descricao"] == "Contratar exames especializados" and "Carreta de exames" in e["metas"][0]["acoes"]
+    assert e["declaracoes"]["acoes_pas"] == ["A1"]
+
+
+@pytest.mark.parametrize("ruim,erro", [
+    (dict(acao="inexistente"), "opção desconhecida"), (dict(acao="pas:ZZ"), "PAS não encontrada"),
+    (dict(finalidade="8_I"), "finalidade"), (dict(forma="xx"), "forma de execução"), (dict(unidade="caixas"), "unidade"),
+    (dict(inicio="2026-13"), "início"), (dict(meta_pms="9.9"), "meta do PMS"), (dict(cnes=["0000000"]), "CNES"),
+    (dict(quantidade=-1), "quantidade"), (dict(meses=0), "prazo"), (dict(quantidade="abc"), "número"),
+    (dict(despesas=[{"natureza": "449052", "valor": 10}]), "natureza"),           # capital é vedado na parcela suplementar
+    (dict(despesas=[{"natureza": "339039", "valor": -5}]), "valor"), (dict(despesas=["x"]), "número"),
+    (dict(cnes=5), "número"), (dict(quantidade=float("nan")), "quantidade"),
+])
+async def test_acoes_so_aceitam_opcao_da_lista(db_session, municipio, ruim, erro):
+    await _base_municipal(db_session, municipio)
+    p = await _piloto(db_session, municipio)
+    with pytest.raises(HTTPException) as e:
+        await _acoes(db_session, p, _usuario(municipio.id), [_acao(**ruim)])
+    assert e.value.status_code == 422 and erro in e.value.detail
+
+
+async def test_montar_sem_acoes_nao_apaga_o_plano(db_session, municipio):
+    await _base_municipal(db_session, municipio)
+    p = await _piloto(db_session, municipio)
+    u = _usuario(municipio.id)
+    await _preencher(db_session, p, u)
+    with pytest.raises(HTTPException) as e:
+        await rt.editar(p.id, rt.EdicaoIn(montar_pelas_acoes=True), REQ, db_session, u)
+    assert e.value.status_code == 422
+    el = (await db_session.execute(select(PropostaIA))).scalar_one()
+    assert len(el.plano) == 2
+
+
+def test_catalogo_de_acoes_cabe_nas_finalidades_da_regra():
+    from services import propostas_acoes as A
+    for chave, itens in A._POR_REGRA.items():
+        fins = {k for k, _, _ in P.regra(chave)["finalidades"]}
+        assert {f for _, _, f in itens} == fins, chave
+        assert len({c for c, _, _ in itens}) == len(itens)
+    for _, _, d in A._FORMAS:
+        for chave, disp in d.items():
+            assert disp in P.regra(chave)["dispositivos"]
+    assert all(n["codigo"].startswith("33") for n in A.opcoes("suplementar_mac")["naturezas"])
+    assert all(n["codigo"].startswith("44") for n in A.opcoes("rp6_investimento")["naturezas"])
+    assert A.opcoes("sem_regra")["acoes"] == []
+
+
 # ── Documentos, diligência, oportunidades e normas ────────────────────────────
 
 async def test_documentos_word_e_pdf(db_session, municipio, monkeypatch):

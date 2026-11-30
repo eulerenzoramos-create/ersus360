@@ -8,11 +8,12 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { baixar } from "../../pages/InvestSUSExecucao";
+import { AbaAcoes } from "./AcoesProposta";
 
 const URL_BASE = "/api/investsus/propostas-ia";
-const brl = (v: any) => v == null ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const brl = (v: any) => v == null ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataHora = (s?: string | null) => s ? new Date(s.endsWith("Z") ? s : s + "Z").toLocaleString("pt-BR") : "—";
-const numeroBR = (s: string) => {
+export const numeroBR = (s: string) => {
   const t = s.trim();
   const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
   return t === "" || Number.isNaN(n) ? null : n;
@@ -22,12 +23,12 @@ const erroDe = (e: any) => {
   return typeof d === "string" ? d : "Não foi possível concluir. Tente de novo.";
 };
 
-const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 16, marginBottom: 12 };
-const rotulo: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: "#374151", display: "block", marginBottom: 4 };
-const campo: React.CSSProperties = { width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, color: "#111827", background: "#fff", boxSizing: "border-box", fontFamily: "inherit" };
+export const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 16, marginBottom: 12 };
+export const rotulo: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: "#374151", display: "block", marginBottom: 4 };
+export const campo: React.CSSProperties = { width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, color: "#111827", background: "#fff", boxSizing: "border-box", fontFamily: "inherit" };
 const th: React.CSSProperties = { textAlign: "left", fontSize: 11, color: "#6b7280", padding: "6px 8px", borderBottom: "1px solid #e5e7eb", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { fontSize: 12.5, color: "#111827", padding: "6px 8px", borderBottom: "1px solid #f3f4f6", verticalAlign: "top" };
-const btn = (bg?: string): React.CSSProperties => ({
+export const btn = (bg?: string): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", gap: 6, border: bg ? "none" : "1px solid #d1d5db", background: bg ?? "#fff",
   color: bg ? "#fff" : "#374151", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer",
 });
@@ -47,9 +48,9 @@ const ESTADO: Record<string, string> = {
 };
 
 // Avisa a tela quando há edição não salva, para não perder texto ao trocar de aba ou voltar
-const NaoSalvo = createContext<(sujo: boolean) => void>(() => {});
+export const NaoSalvo = createContext<(sujo: boolean) => void>(() => {});
 
-type Aba = "proposta" | "municipio" | "metas" | "plano" | "validacao" | "diagnostico" | "normas" | "documentos" | "diligencias" | "historico";
+type Aba = "proposta" | "municipio" | "acoes" | "metas" | "plano" | "validacao" | "diagnostico" | "normas" | "documentos" | "diligencias" | "historico";
 
 export function ElaborarPropostaIA({ id, pareceres, onVoltar }: { id: number; pareceres: any[]; onVoltar: () => void }) {
   const qc = useQueryClient();
@@ -99,7 +100,7 @@ export function ElaborarPropostaIA({ id, pareceres, onVoltar }: { id: number; pa
 
   const p = data.proposta, r = data.regra, v = el?.validacao;
   const abas: [Aba, string][] = [
-    ["proposta", "Proposta"], ["municipio", "Informações do município"], ["metas", `Metas (${el?.metas?.length ?? 0})`],
+    ["proposta", "Proposta"], ["municipio", "Informações do município"], ["acoes", `Ações (${el?.declaracoes?.acoes?.length ?? 0})`], ["metas", `Metas (${el?.metas?.length ?? 0})`],
     ["plano", "Plano de aplicação"], ["validacao", "Validação"], ["diagnostico", "Diagnóstico"], ["normas", "Normas"],
     ["documentos", "Documentos"], ["diligencias", `Diligências (${el?.diligencias?.length ?? 0})`], ["historico", "Histórico"],
   ];
@@ -151,6 +152,7 @@ export function ElaborarPropostaIA({ id, pareceres, onVoltar }: { id: number; pa
       <fieldset disabled={gerando} style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }} key={el?.versao ?? 0}>
         {aba === "proposta" && <AbaProposta data={data} salvar={salvar} salvando={mSalvar.isPending} />}
         {aba === "municipio" && <AbaMunicipio data={data} salvar={salvar} salvando={mSalvar.isPending} />}
+        {aba === "acoes" && <AbaAcoes data={data} salvar={salvar} salvando={mSalvar.isPending} />}
         {aba === "metas" && <AbaMetas data={data} salvar={salvar} salvando={mSalvar.isPending} />}
         {aba === "plano" && <AbaPlano data={data} salvar={salvar} salvando={mSalvar.isPending} />}
         {aba === "validacao" && <AbaValidacao data={data} validar={() => mValidar.mutate()} validando={mValidar.isPending} confirmar={(c: string, ok: boolean) => salvar({ confirmar: { [c]: ok } })} salvando={mSalvar.isPending} aprovar={() => setAprovando(true)} />}
@@ -173,10 +175,10 @@ function Info({ t, v, nota }: { t: string; v: React.ReactNode; nota?: string | n
     <div style={{ fontSize: 13.5, fontWeight: 700, color: "#111827" }}>{v}</div>
     {nota && <div style={{ fontSize: 11, color: "#92400e" }}>{nota}</div>}</div>;
 }
-function Aviso({ cor, bg, children }: { cor: string; bg: string; children: React.ReactNode }) {
+export function Aviso({ cor, bg, children }: { cor: string; bg: string; children: React.ReactNode }) {
   return <div role="status" style={{ background: bg, color: cor, border: `1px solid ${cor}33`, borderRadius: 8, padding: "10px 14px", fontSize: 12.5, marginBottom: 12 }}>{children}</div>;
 }
-function BotaoSalvar({ onClick, salvando, mudou }: { onClick: () => void; salvando: boolean; mudou: boolean }) {
+export function BotaoSalvar({ onClick, salvando, mudou }: { onClick: () => void; salvando: boolean; mudou: boolean }) {
   const avisar = useContext(NaoSalvo);
   useEffect(() => { avisar(mudou); return () => avisar(false); }, [mudou]); // eslint-disable-line react-hooks/exhaustive-deps
   return <button style={{ ...btn("#059669"), opacity: !mudou || salvando ? .55 : 1 }} disabled={!mudou || salvando} onClick={onClick}>
@@ -193,7 +195,7 @@ function AbaProposta({ data, salvar, salvando }: any) {
   const [copiado, setCopiado] = useState<string | null>(null);
   const mudou = Object.keys(txt).length + Object.keys(lim).length > 0;
   if (!data.elaboracao) return <div style={{ ...card, fontSize: 13, color: "#374151" }}>
-    Clique em <b>Elaborar com IA</b> para gerar a primeira versão. Antes, preencha <b>Informações do município</b>: quanto mais dado real, menos lacunas no texto.</div>;
+    Clique em <b>Elaborar com IA</b> para gerar a primeira versão. Antes, preencha <b>Informações do município</b> e marque as opções em <b>Ações</b>: quanto mais dado real, menos lacunas no texto.</div>;
   const copiar = async (k: string, t: string) => {
     try { await navigator.clipboard.writeText(t); setCopiado(k); setTimeout(() => setCopiado(null), 1500); }
     catch { setCopiado("erro-" + k); }

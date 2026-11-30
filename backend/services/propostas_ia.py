@@ -32,6 +32,7 @@ from models.portaria_dou import PortariaDOU
 from models.proposta_ia import PropostaIA, PropostaIAVersao
 from models.transferencia_fns import TransferenciaFns
 from services import investsus_federal as fed
+from services import propostas_acoes as A
 from services import propostas_normas as P
 from services.fns_portarias_agente import MODELO, IAIndisponivel
 
@@ -402,7 +403,43 @@ def aplicar_campos_de_dado(p, el: PropostaIA, d: dict) -> None:
     for k, txt in montar_campos_de_dado(p, el, d).items():
         if (campos.get(k) or {}).get("origem") != "pessoa":
             campos[k] = {**(campos.get(k) or {}), "texto": txt, "origem": "dado"}
+    # cronogramas saem das opções da aba Ações (a equipe pode reescrever o texto)
+    crono = A.cronogramas((el.declaracoes or {}).get("acoes") or [], d["regra"], d["info"]["pms"].get("acoes") or {})
+    for k in ("cronograma_execucao", "cronograma_financeiro"):
+        if (campos.get(k) or {}).get("origem") == "pessoa":
+            continue
+        if k in crono:
+            campos[k] = {**(campos.get(k) or {}), "texto": crono[k], "origem": "dado"}
+        elif (campos.get(k) or {}).get("origem") == "dado":
+            campos[k] = {**campos[k], "texto": ""}
     el.campos = campos
+
+
+def cnes_disponiveis(d: dict) -> dict[str, str]:
+    b = d["blocos"]["cnes"]
+    return {e["cnes"]: e["nome"] for e in b["dados"]["estabelecimentos_sus"]} if b["disponivel"] else {}
+
+
+def montar_pelas_acoes(el: PropostaIA, d: dict) -> None:
+    """Plano de aplicação e metas a partir das ações escolhidas. Metas de outra origem são mantidas; o plano é
+    substituído (a versão anterior fica no histórico)."""
+    acoes = (el.declaracoes or {}).get("acoes") or []
+    pms = d["info"]["pms"]
+    el.plano = A.plano(acoes)
+    el.metas = A.metas(acoes, d["regra"], pms.get("acoes") or {}, pms.get("metas") or {}) + \
+        [m for m in el.metas or [] if not m.get("acao_id")]
+    dec = dict(el.declaracoes or {})
+    for chave, novos in (("finalidades", [a.get("finalidade") for a in acoes]),
+                         ("metas_pms", [a.get("meta_pms") for a in acoes]),
+                         ("acoes_pas", [a["acao"][4:] for a in acoes if a["acao"].startswith("pas:")])):
+        atuais = list(dec.get(chave) or [])
+        dec[chave] = atuais + [x for x in dict.fromkeys(novos) if x and x not in atuais]
+    nomes = cnes_disponiveis(d)
+    ja = {x["cnes"] for x in dec.get("cnes_beneficiados") or []}
+    usados = dict.fromkeys(c for a in acoes for c in a["cnes"])
+    dec["cnes_beneficiados"] = list(dec.get("cnes_beneficiados") or []) + [
+        {"cnes": c, "nome": nomes.get(c)} for c in usados if c not in ja]
+    el.declaracoes = dec
 
 
 # ── Geração com IA ─────────────────────────────────────────────────────────────
@@ -436,6 +473,7 @@ Regras:
 - O objeto e as ações precisam caber nas finalidades da norma e, se o município indicou as finalidades, só nelas. Não proponha despesa vedada.
 - O valor da proposta é valor indicado. Nunca diga que está aprovado, empenhado ou garantido.
 - Não distribua valores entre despesas: o plano de aplicação é do município. Em aplicacao_despesas descreva os tipos de despesa já lançados no plano; sem plano, use [INFORMAR: ...].
+- Se acoes_definidas tiver itens, eles são a decisão do município: descreva essas ações com a forma de execução, o local, a quantidade e o prazo escolhidos, sem trocar, somar ou inventar outras. Não repita essas ações em metas, porque o sistema já cria a meta de cada uma.
 - Metas: aproveite as metas do PMS/PAS do diagnóstico, informando codigo_meta_pms. Para meta sem correspondência, use codigo_meta_pms nulo e não escreva quantidade: escreva [INFORMAR: quantidade e linha de base]. Cada meta traz as ações que a alcançam.
 - Escreva a justificativa com a realidade deste município (território, rede, equipes, vazios, planejamento). Evite frases genéricas que serviriam para qualquer município. Use item do Diagnóstico Situacional marcado como hipótese só como hipótese.
 - Português do Brasil, linguagem técnica e direta, sem markdown. Parágrafos curtos. justificativa e diagnostico até 3.500 caracteres cada; os demais campos até 1.800, salvo limite menor indicado em limites_de_caracteres."""
@@ -473,6 +511,7 @@ def montar_pedido(p: PropostaInvestSUS, el: PropostaIA, d: dict) -> dict:
                                      if c in d["info"]["pms"].get("metas", {})],
             "acoes_pas_vinculadas": [d["info"]["pms"]["acoes"][c] for c in dec.get("acoes_pas", [])
                                      if c in d["info"]["pms"].get("acoes", {})],
+            "acoes_definidas": A.para_ia(dec.get("acoes") or [], d["regra"], d["info"]["pms"].get("acoes") or {}),
             "limites_de_caracteres": {k: v["limite"] for k, v in (el.campos or {}).items() if (v or {}).get("limite")}},
         "diagnostico": {k: {"fonte": b["fonte"], "competencia": b["competencia"],
                             "dados": b["dados"] if b["disponivel"] else f"não disponível: {b['motivo']}"}
@@ -757,6 +796,26 @@ async def validar(db: AsyncSession, p: PropostaInvestSUS, el: PropostaIA, d: dic
             re.sub(r"\D", "", str(x.get("natureza") or "")).startswith("319") for x in plano):
         ck.append(_v("pessoal_coletiva", "Despesa com pessoal", "pendente",
                      "Permitida só a pessoal ativo da assistência, com conta única e publicação mensal.", None, ["P8283_40B"]))
+
+    # 3b Ações escolhidas na tela
+    acoes = dec.get("acoes") or []
+    if acoes:
+        inc = []
+        for i, a in enumerate(acoes, 1):
+            f = A.faltas(a, chave, bool(r["finalidades"]))
+            if f:
+                inc.append(f"Ação {i}: {', '.join(f)}")
+        ck.append(_v("acoes", "Ações definidas", "pendente" if inc else "ok",
+                     ("Falta escolher. " + " · ".join(inc) + ".") if inc else f"{len(acoes)} ação(ões) com todas as opções.",
+                     "Aba Ações", [r.get("disp_plano")]))
+        soma_ac = round(sum(A.valor(a) for a in acoes), 2)
+        if abs(soma_ac - valor) > TOLERANCIA:
+            ck.append(_v("acoes_valor", "Valor das ações", "ajuste",
+                         f"As ações somam {brl(soma_ac)}; a proposta é de {brl(valor)}.", "Aba Ações"))
+        elif A.resumo_plano(A.plano(acoes)) != A.resumo_plano(plano):
+            ck.append(_v("acoes_plano", "Plano × ações", "ajuste",
+                         "O plano de aplicação está diferente das ações. Use “Montar plano e metas” ou ajuste o plano.",
+                         "Aba Ações"))
 
     # 4 Limite financeiro
     lim = d["info"]["limite"]
