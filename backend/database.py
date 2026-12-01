@@ -65,6 +65,7 @@ async def init_db():
         from models import diagnostico_situacional  # noqa — Diagnóstico Situacional da Saúde Municipal
         from models import pms_vivo  # noqa — PMS Vivo: PMS, PAS, ações e execução
         from models import proposta_ia  # noqa — InvestSUS: propostas elaboradas com IA e suas versões
+        from models import investsus_plano  # noqa — InvestSUS: plano de trabalho lido do portal e simulações
         from models import investsus_execucao  # noqa — InvestSUS: execução financeira dos planos de trabalho
         from models import aps_parametro  # noqa — Simulador APS: parâmetros normativos versionados
         from models import cnes_retrato  # noqa — Monitoramento CNES: retrato por competência (API pública)

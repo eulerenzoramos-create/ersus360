@@ -428,6 +428,7 @@ from routers.investsus_execucao import router as investsus_execucao_router
 from routers.investsus_regularizacao import router as investsus_regularizacao_router
 from routers.investsus_monitoramento import router as investsus_monitoramento_router
 from routers.investsus_propostas_ia import router as investsus_propostas_ia_router
+from routers.investsus_plano import router as investsus_plano_router
 from routers.ledi_gateway import router as ledi_gateway_router
 from routers.gateway_controle import router as gateway_controle_router
 from routers.execucao_fns import router as execucao_fns_router
@@ -492,6 +493,7 @@ app.include_router(investsus_execucao_router)
 app.include_router(investsus_regularizacao_router)
 app.include_router(investsus_monitoramento_router)
 app.include_router(investsus_propostas_ia_router)
+app.include_router(investsus_plano_router)
 app.include_router(ledi_gateway_router)
 app.include_router(gateway_controle_router)
 app.include_router(execucao_fns_router)
