@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from models.transferencia_fns import TransferenciaFns
+from services import previsao_fns
 from tests.test_isolamento_tenant import _auditoria, _h, _token, ambiente  # noqa: F401 (fixture)
 
 CBAF = "CBAF - RECURSOS FINANCEIROS A TRANSFERIR PARA AQUISICAO PELAS SECRETARIAS DE SAUDE"
@@ -113,7 +114,15 @@ async def test_vinculo_manual_auditado_e_desfazer(ambiente):
     assert "CONCILIACAO_FNS_MANUAL" in acoes and "CONCILIACAO_FNS_DESFEITA" in acoes
 
 
-async def test_situacoes_parcial_maior_a_vencer_e_sem_valor(ambiente):
+class _Hoje(date):
+    @classmethod
+    def today(cls):
+        return date(2026, 10, 15)
+
+
+async def test_situacoes_parcial_maior_a_vencer_e_sem_valor(ambiente, monkeypatch):
+    # data fixa: a previsão de 2026-12 só é "a vencer" antes de dezembro/2026
+    monkeypatch.setattr(previsao_fns, "date", _Hoje)
     c, S = ambiente["client"], ambiente["Session"]
     await _transf(S, comp=CBAF + " A", valor="900.00", pago=date(2026, 3, 5))
     await _transf(S, comp=CBAF + " B", valor="1100.00", pago=date(2026, 3, 5))

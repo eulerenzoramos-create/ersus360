@@ -455,8 +455,9 @@ function BuscaRetroativa() {
   const enviar = async () => {
     setEnviando(true); setErro(null);
     try {
-      await apiGet(`/api/email-diario/buscar-dou?data=${data}&enviar=true`);
-      setResultado((prev: any) => ({ ...prev, enviado: true }));
+      const r = await apiGet(`/api/email-diario/buscar-dou?data=${data}&enviar=true`);
+      setResultado((prev: any) => ({ ...prev, enviado: !!r?.enviado }));
+      if (!r?.enviado) setErro(r?.envio_detalhe?.erro || "O e-mail não foi enviado.");
     } catch (e: any) {
       setErro(e?.message || "Erro ao enviar e-mail.");
     } finally { setEnviando(false); }
@@ -766,7 +767,33 @@ function BuscaRetroativa() {
               </button>
             </div>
           )}
+          {/* Situação da fonte: falha do DOU nunca aparece como "0 portarias" */}
+          {resultado.mensagem_fonte && (
+            <div role="alert" style={{
+              background: resultado.situacao_fonte === "indisponivel" ? "#fef2f2" : "#fffbeb",
+              border: `1px solid ${resultado.situacao_fonte === "indisponivel" ? "#fca5a5" : "#fde68a"}`,
+              color: resultado.situacao_fonte === "indisponivel" ? "#991b1b" : "#92400e",
+              borderRadius: 8, padding: "10px 14px", fontSize: 12, marginBottom: 12, lineHeight: 1.5 }}>
+              <strong>⚠ {resultado.mensagem_fonte}</strong>
+              {(resultado.log?.falhas || []).length > 0 && (
+                <div style={{ marginTop: 4 }}>{resultado.log.falhas.join("; ")}</div>
+              )}
+              {resultado.situacao_fonte === "indisponivel" && resultado.log?.inlabs_configurado === false && (
+                <div style={{ marginTop: 4 }}>
+                  Fonte oficial para consulta automática: cadastre uma conta gratuita em inlabs.in.gov.br e
+                  configure <code>INLABS_EMAIL</code> e <code>INLABS_SENHA</code> no Railway.
+                </div>
+              )}
+              {resultado.situacao_fonte === "indisponivel" && (
+                <a href={`https://www.in.gov.br/leiturajornal?data=${String(resultado.data).split("-").reverse().join("-")}&secao=do1`}
+                  target="_blank" rel="noopener noreferrer" style={{ color: "#1d4ed8", display: "inline-block", marginTop: 4 }}>
+                  Abrir o DOU desta data
+                </a>
+              )}
+            </div>
+          )}
           {/* Resumo KPIs */}
+          {resultado.situacao_fonte !== "indisponivel" && (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" as const, marginBottom: 12 }}>
             {[
               { label: "MS validados",   val: resultado.total,                cor: "#1d4ed8", bg: "#eff6ff" },
@@ -781,6 +808,7 @@ function BuscaRetroativa() {
               </div>
             ))}
           </div>
+          )}
           {/* Log de execução */}
           {resultado.log && (
             <details style={{ marginBottom: 14, fontSize: 11, color: "#64748b", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "6px 12px" }}>
@@ -1041,7 +1069,7 @@ function PainelEnviosDiarios() {
         {/* Alerta de falha */}
         {st?.status_atual === "falha" && (
           <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: "#991b1b" }}>
-            <strong>⚠ Último envio falhou.</strong>{" "}
+            <strong>⚠ {st?.erro_ultimo?.startsWith("DOU não consultado") ? "O Diário Oficial não foi consultado na última execução." : "Último envio falhou."}</strong>{" "}
             {(st?.erro_ultimo?.includes("101") || st?.erro_ultimo?.includes("SMTP") || st?.erro_ultimo?.includes("smtp")) && st?.email_config?.provedor !== "resend"
               ? <>Railway bloqueia SMTP (porta 587). Solução: configure <code>EMAIL_PROVIDER=resend</code> e <code>RESEND_API_KEY=re_...</code> no Railway (resend.com — gratuito). Erro: {st?.erro_ultimo}</>
               : st?.erro_ultimo?.includes("SMTP") || st?.erro_ultimo?.includes("101")

@@ -589,18 +589,113 @@ def _itens_leiturajornal(html: str) -> list[dict]:
     return [i for i in itens if isinstance(i, dict)] if isinstance(itens, list) else []
 
 
-def _resumo_edicao(html: str) -> dict:
+def _motivo_pagina_invalida(html: str) -> str | None:
+    """Por que a página NÃO é uma edição do DOU; None se trouxer a lista de atos (mesmo vazia).
+
+    O in.gov.br recusa consultas automáticas com HTTP 200 e uma página "Request
+    Rejected" (verificado em 01/12/2026). Isso é falha da fonte, não "0 portarias".
+    """
+    if re.search(r"<title>\s*Request Rejected", html, re.I):
+        return "consulta recusada pela Imprensa Nacional (Request Rejected)"
+    m = re.search(r'<script[^>]+id="params"[^>]*>(.*?)</script>', html, re.S | re.I)
+    if m:
+        try:
+            dados = json.loads(m.group(1))
+            if isinstance(dados, dict) and isinstance(dados.get("jsonArray"), list):
+                return None
+        except ValueError:
+            pass
+    return "a página não trouxe a lista de atos (formato mudou ou acesso recusado)"
+
+
+def _filtrar_portarias_ms(itens: list[dict], secao: str) -> list[dict]:
+    """Portarias do MS de uma edição completa.
+
+    - sigla MS explícita no título (GM/MS, SAES/MS…) → aceitar
+    - sigla de outro órgão no título → rejeitar sempre
+    - título sem sigla → aceitar só no DO1 e só se a hierarquia do DOU for do MS
+      (o DO2 é de atos de pessoal: nomeações/exonerações)
+    """
+    validos = []
+    for p in itens:
+        titulo = p.get("title", "")
+        if not re.search(r'^\s*portaria\b', titulo, re.I):
+            continue
+        res = _titulo_confirma_ms(titulo)
+        if res is True:
+            validos.append(p)
+        elif res is None and secao.lower().startswith("do1"):
+            orgao = (p.get("orgaoName") or "").strip()
+            if orgao and confirmar_orgao_ms(orgao, titulo):
+                validos.append(p)
+    return validos
+
+
+def _resumo_atos(itens: list[dict], campo_orgao: str) -> dict:
     """Contagem real da edição, para distinguir 'edição sem portaria MS' de 'fonte falhou'."""
-    itens = _itens_leiturajornal(html)
     do_ms = [
         i for i in itens
-        if _normalizar_orgao(i.get("hierarchyStr") or "").startswith("ministerio da saude")
+        if _normalizar_orgao(i.get(campo_orgao) or "").startswith("ministerio da saude")
     ]
     tipos: dict[str, int] = {}
     for i in do_ms:
         tipo = (i.get("artType") or "Outro").strip() or "Outro"
         tipos[tipo] = tipos.get(tipo, 0) + 1
     return {"atos": len(itens), "atos_ms": len(do_ms), "tipos_ms": tipos}
+
+
+def _resumo_edicao(html: str) -> dict:
+    return _resumo_atos(_itens_leiturajornal(html), "hierarchyStr")
+
+
+async def _coletar_inlabs(data_ref: date, log: dict) -> tuple[list[dict], dict[str, str]]:
+    """INLABS: portarias MS + situação de cada seção (lida | sem_edicao | falha)."""
+    from services import inlabs_service
+    try:
+        edicoes = await inlabs_service.buscar_edicoes(data_ref)
+    except Exception as exc:
+        msg = str(exc) if isinstance(exc, inlabs_service.InlabsErro) else type(exc).__name__
+        log["falhas"].append(f"INLABS: {msg}")
+        return [], {"do1": "falha", "do2": "falha"}
+    brutos: list[dict] = []
+    secoes: dict[str, str] = {}
+    for secao, atos in edicoes.items():
+        chave = secao.lower()
+        log["fontes_tentadas"].append(f"INLABS/{secao}")
+        if atos is None:
+            if not chave.endswith("e"):      # edição extra ausente é o normal
+                secoes[chave] = "sem_edicao"
+            continue
+        if isinstance(atos, BaseException):
+            msg = str(atos) if isinstance(atos, inlabs_service.InlabsErro) else type(atos).__name__
+            log["falhas"].append(f"INLABS/{secao}: {msg}")
+            secoes[chave] = "falha"
+            continue
+        secoes[chave] = "lida"
+        log["edicao"][chave] = _resumo_atos(atos, "orgaoName")
+        validos = _filtrar_portarias_ms(atos, chave)
+        if validos:
+            brutos.extend(validos)
+            log["estrategia_usada"] = log["estrategia_usada"] or f"INLABS/{secao}"
+    return brutos, secoes
+
+
+def _situacao_fonte(secoes: dict[str, str]) -> str:
+    """lida | parcial | sem_edicao | indisponivel — nunca confundir falha com zero."""
+    v = set(secoes.values())
+    if "falha" in v:
+        return "parcial" if "lida" in v else "indisponivel"
+    return "lida" if "lida" in v else "sem_edicao"
+
+
+MENSAGEM_FONTE = {
+    "indisponivel": "O Diário Oficial NÃO foi consultado: a fonte recusou ou não respondeu. "
+                    "Não é possível afirmar se houve portarias nesta data.",
+    "parcial": "Consulta parcial: uma ou mais seções do Diário Oficial não foram lidas. "
+               "Pode haver portarias fora desta lista.",
+    "sem_edicao": "A fonte não tem edição do Diário Oficial para esta data "
+                  "(fim de semana, feriado ou edição ainda não publicada).",
+}
 
 
 def _extrair_portarias_html(
@@ -806,8 +901,11 @@ async def _buscar_portarias_ms(data_ref: date) -> tuple[list[dict[str, Any]], di
     resultados de outros órgãos.
 
     Estratégias (ordem de confiabilidade):
-    1. leiturajornal — edição completa de DO1 e DO2, validada item a item
-    3. API buscar-conteudo só se a estratégia 1 retornou 0 resultados
+    1. INLABS (dados abertos da Imprensa Nacional), se INLABS_EMAIL/SENHA existirem
+    2. leiturajornal — edição completa de DO1 e DO2, validada item a item
+    3. API buscar-conteudo só se nada pôde ser lido
+
+    log["situacao_fonte"]: lida | parcial | sem_edicao | indisponivel.
     """
     data_str = data_ref.strftime("%d-%m-%Y")
     log: dict[str, Any] = {
@@ -832,62 +930,60 @@ async def _buscar_portarias_ms(data_ref: date) -> tuple[list[dict[str, Any]], di
 
     brutos: list[dict] = []
 
-    # ── Estratégia 1: leiturajornal — edição completa de DO1 e DO2 ───────────
-    # Verificado em 26/10/2026: o portal IGNORA os parâmetros org= e ato= e
-    # devolve todos os atos da seção (ex.: 388 atos no DO1 de 26/10/2026, de
-    # todos os órgãos). Por isso a validação de órgão é feita aqui, item a item:
-    # - sigla MS explícita no título (GM/MS, SAES/MS…) → aceitar
-    # - sigla de outro órgão no título → rejeitar sempre
-    # - título sem sigla → aceitar só no DO1 e só se hierarchyStr do DOU for
-    #   do MS (o DO2 é de atos de pessoal: nomeações/exonerações)
+    from services import inlabs_service
     log["edicao"] = {}
-    # DO1 e DO2 em paralelo e com prazo total: em série (30+30+20+20 s) a
-    # busca passava dos 60 s do navegador quando o servidor demorava a
-    # alcançar o in.gov.br, e a tela mostrava só "timeout" em vez da falha real.
-    respostas = await asyncio.gather(*(
-        _get_com_prazo(DOU_LEITURA, {"data": data_str, "secao": s}, hdrs, PRAZO_LEITURA_S)
-        for s in ("do1", "do2")
-    ), return_exceptions=True)
-    for secao, r in zip(("do1", "do2"), respostas):
-        fonte = f"leiturajornal/{secao}"
-        try:
-            if isinstance(r, BaseException):
-                raise r
-            log["fontes_tentadas"].append(fonte)
-            if r.status_code != 200:
-                log["falhas"].append(f"{fonte}: HTTP {r.status_code}")
-                continue
-            resumo = _resumo_edicao(r.text)
-            log["edicao"][secao] = resumo
-            if not resumo["atos"]:
-                # Página sem a lista de atos: edição inexistente ou formato mudou.
-                logger.info("[DOU] %s %s — página sem lista de atos", fonte, data_str)
-            extraidos = _extrair_portarias_html(r.text, usar_hint_como_fallback=False)
-            validos = []
-            for p in extraidos:
-                titulo_p = p.get("title", "")
-                if not re.search(r'^\s*portaria\b', titulo_p, re.I):
-                    continue
-                resultado_titulo = _titulo_confirma_ms(titulo_p)
-                if resultado_titulo is True:
-                    validos.append(p)
-                elif resultado_titulo is None and secao == "do1":
-                    orgao_api = (p.get("orgaoName") or "").strip()
-                    if orgao_api and confirmar_orgao_ms(orgao_api, titulo_p):
-                        validos.append(p)
-            if validos:
-                brutos.extend(validos)
-                log["estrategia_usada"] = log["estrategia_usada"] or fonte
-            logger.info(
-                "[DOU] %s %s — %d atos na edição (%d do MS), %d portarias MS válidas",
-                fonte, data_str, resumo["atos"], resumo["atos_ms"], len(validos),
-            )
-        except Exception as exc:
-            log["falhas"].append(f"{fonte}: {type(exc).__name__}: {exc}")
-            logger.warning("[DOU] %s erro: %s", fonte, exc)
+    secoes: dict[str, str] = {}
+    usa_inlabs = inlabs_service.configurado()
+    log["inlabs_configurado"] = usa_inlabs
 
-    # ── Estratégia 3: API /buscar-conteudo — só se nenhum resultado ──────────
-    if not brutos:
+    # ── Estratégia 1: INLABS — dados abertos oficiais em XML ─────────────────
+    if usa_inlabs:
+        brutos, secoes = await _coletar_inlabs(data_ref, log)
+
+    # ── Estratégia 2: leiturajornal — edição completa de DO1 e DO2 ───────────
+    # Só sem INLABS ou se ele falhar por inteiro. O portal IGNORA org= e ato=
+    # (verificado em 26/10/2026); o órgão é validado item a item.
+    # DO1 e DO2 em paralelo e com prazo total, para caber nos 60 s da tela.
+    if not usa_inlabs or _situacao_fonte(secoes) == "indisponivel":
+        secoes = {}
+        respostas = await asyncio.gather(*(
+            _get_com_prazo(DOU_LEITURA, {"data": data_str, "secao": s}, hdrs, PRAZO_LEITURA_S)
+            for s in ("do1", "do2")
+        ), return_exceptions=True)
+        for secao, r in zip(("do1", "do2"), respostas):
+            fonte = f"leiturajornal/{secao}"
+            secoes[secao] = "falha"
+            try:
+                if isinstance(r, BaseException):
+                    raise r
+                log["fontes_tentadas"].append(fonte)
+                if r.status_code != 200:
+                    log["falhas"].append(f"{fonte}: HTTP {r.status_code}")
+                    continue
+                motivo = _motivo_pagina_invalida(r.text)
+                if motivo:
+                    log["falhas"].append(f"{fonte}: {motivo}")
+                    logger.warning("[DOU] %s %s — %s", fonte, data_str, motivo)
+                    continue
+                resumo = _resumo_edicao(r.text)
+                log["edicao"][secao] = resumo
+                secoes[secao] = "lida" if resumo["atos"] else "sem_edicao"
+                validos = _filtrar_portarias_ms(
+                    _extrair_portarias_html(r.text, usar_hint_como_fallback=False), secao)
+                if validos:
+                    brutos.extend(validos)
+                    log["estrategia_usada"] = log["estrategia_usada"] or fonte
+                logger.info(
+                    "[DOU] %s %s — %d atos na edição (%d do MS), %d portarias MS válidas",
+                    fonte, data_str, resumo["atos"], resumo["atos_ms"], len(validos),
+                )
+            except Exception as exc:
+                log["falhas"].append(f"{fonte}: {type(exc).__name__}: {exc}")
+                logger.warning("[DOU] %s erro: %s", fonte, exc)
+
+    # ── Estratégia 3: API /buscar-conteudo — só se nada foi lido ────────────
+    # Com INLABS configurado não roda: somaria mais que os 60 s da tela.
+    if not brutos and not usa_inlabs and _situacao_fonte(secoes) == "indisponivel":
         respostas = await asyncio.gather(*(
             _get_com_prazo(
                 DOU_BUSCA,
@@ -935,8 +1031,20 @@ async def _buscar_portarias_ms(data_ref: date) -> tuple[list[dict[str, Any]], di
                             and confirmar_orgao_ms(p.get("orgaoName", ""), p.get("title", ""))
                         ]
                         brutos.extend(validos)
+                        if not validos:
+                            log["falhas"].append(
+                                f"{fonte}: {_motivo_pagina_invalida(r.text) or 'sem dados'}")
+                else:
+                    log["falhas"].append(f"{fonte}: HTTP {r.status_code}")
             except Exception as exc:
                 log["falhas"].append(f"{fonte}: {exc}")
+
+        if brutos:
+            # A API devolve só parte dos atos: nunca vale como edição completa.
+            secoes["api"] = "lida"
+
+    log["situacao_fonte"] = _situacao_fonte(secoes)
+    log["mensagem_fonte"] = MENSAGEM_FONTE.get(log["situacao_fonte"], "")
 
     # ── Filtro principal: PORTARIA + órgão MS ────────────────────────────────
     log["total_bruto"] = len(brutos)
@@ -1492,7 +1600,18 @@ def _gerar_html(
           </div>
         </div>"""
 
-    if sem_relevante:
+    situacao = (log_exec or {}).get("situacao_fonte", "")
+    aviso_fonte = (log_exec or {}).get("mensagem_fonte", "")
+    if situacao in ("indisponivel", "sem_edicao"):
+        titulo_aviso = ("Diário Oficial não consultado" if situacao == "indisponivel"
+                        else "Sem edição do Diário Oficial")
+        corpo = f"""
+        <div style="text-align:center;padding:40px;color:#92400e">
+          <div style="font-size:36px;margin-bottom:12px">⚠️</div>
+          <div style="font-size:16px;font-weight:700">{titulo_aviso} — {data_fmt}</div>
+          <div style="font-size:13px;margin-top:8px">{aviso_fonte}</div>
+        </div>"""
+    elif sem_relevante:
         corpo = f"""
         <div style="text-align:center;padding:40px;color:#64748b">
           <div style="font-size:36px;margin-bottom:12px">✅</div>
@@ -1538,6 +1657,11 @@ def _gerar_html(
               <div>Brutas: {log_exec.get('total_bruto',0)} · Descartadas: {len(desc)} · Aceitas: {log_exec.get('aceitos',0)}</div>
               {('<div style="margin-top:6px;color:#dc2626">Falhas: ' + ' | '.join(falhas[:3]) + '</div>') if falhas else ''}
             </div>"""
+
+    if situacao == "parcial":
+        corpo = (f'<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;'
+                 f'padding:10px 14px;margin-bottom:12px;color:#92400e;font-size:13px">⚠ {aviso_fonte}</div>'
+                 + corpo)
 
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
@@ -1790,15 +1914,20 @@ async def _registrar_envio_email(
 
     relevantes = [p for p in portarias if p.get("_relevancia") in ("apui", "amazonas", "federal")]
     ok = bool(resultado.get("ok"))
+    # E-mail entregue mas DOU não lido: o painel precisa mostrar falha, não "enviado".
+    erro = None if ok else (resultado.get("erro") or "")
+    if resultado.get("situacao_fonte") == "indisponivel":
+        falhas = "; ".join((resultado.get("log") or {}).get("falhas") or [])
+        erro = " | ".join(t for t in (f"DOU não consultado: {falhas}", erro) if t)
     async with AsyncSessionLocal() as db:
         db.add(EmailDiarioLog(
             data_referencia=data_ref.isoformat(),
             destinatario=EMAIL_RECIPIENT,
             assunto=assunto[:500],
             corpo_html=html,
-            status=StatusEnvio.ENVIADO if ok else StatusEnvio.FALHA,
+            status=StatusEnvio.FALHA if erro is not None else StatusEnvio.ENVIADO,
             tentativas=int(resultado.get("tentativas") or 1),
-            erro=None if ok else (resultado.get("erro") or "")[:2000],
+            erro=erro[:2000] if erro is not None else None,
             qtd_portarias=len(portarias),
             qtd_informes=len(relevantes),
             portarias_ids=json.dumps(
@@ -1840,6 +1969,13 @@ async def executar_envio_diario(
 
     if not apui and not am and not federal:
         assunto = f"ERSUS360 — DOU {data_fmt} — Sem portarias MS com impacto identificado"
+    situacao = log_exec.get("situacao_fonte")
+    if situacao == "indisponivel":
+        assunto = f"ERSUS360 — DOU {data_fmt} — FALHA: Diário Oficial não consultado"
+    elif situacao == "sem_edicao":
+        assunto = f"ERSUS360 — DOU {data_fmt} — Sem edição do Diário Oficial na data"
+    elif situacao == "parcial":
+        assunto += " (consulta parcial)"
 
     html = _gerar_html(data_ref, apui, am, federal, log_exec)
     resultado = await _enviar_email_com_tentativas(assunto, html)
@@ -1850,6 +1986,7 @@ async def executar_envio_diario(
         "qtd_amazonas":      len(am),
         "qtd_federal":       len(federal),
         "log":               log_exec,
+        "situacao_fonte":    situacao,
     })
 
     # Persiste no banco (não bloqueia retorno se falhar)
