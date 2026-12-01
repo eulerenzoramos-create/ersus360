@@ -241,6 +241,8 @@ async def buscar_dou_retroativo(
         "sem_impacto":[_gerar_informe(p) for p in portarias if p["_relevancia"] == "sem_impacto"],
         "informes":   informes,
         "enviado":    False,
+        "situacao_fonte": log_exec.get("situacao_fonte"),
+        "mensagem_fonte": log_exec.get("mensagem_fonte"),
         "log":        log_exec,     # transparência: fontes, descartes, falhas
     }
 

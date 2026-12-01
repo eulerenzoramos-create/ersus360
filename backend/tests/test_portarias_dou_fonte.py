@@ -77,6 +77,12 @@ class _ClienteFalso:
         return httpx.Response(200, text=_ClienteFalso.paginas.get(secao, _pagina([])))
 
 
+@pytest.fixture(autouse=True)
+def _sem_inlabs(monkeypatch):
+    monkeypatch.delenv("INLABS_EMAIL", raising=False)
+    monkeypatch.delenv("INLABS_SENHA", raising=False)
+
+
 @pytest.fixture
 def dou_falso(monkeypatch):
     _ClienteFalso.paginas = {"do1": DO1, "do2": DO2}
@@ -243,3 +249,129 @@ async def test_execucao_registra_historico_do_painel(monkeypatch, db_session, do
     assert log.data_referencia == "2026-10-20"
     assert "RESEND_API_KEY" in log.erro
     assert log.qtd_portarias == 4 and log.enviado_em is None
+
+
+# ── Fonte recusada × edição sem portaria ─────────────────────────────────────
+
+RECUSADA = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected.</body></html>"
+
+
+async def test_pagina_recusada_com_http_200_e_falha_nao_zero(dou_falso):
+    dou_falso.paginas = {"do1": RECUSADA, "do2": RECUSADA, "DO1": RECUSADA, "DO2": RECUSADA}
+    aceitos, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert aceitos == []
+    assert log["situacao_fonte"] == "indisponivel" and "NÃO foi consultado" in log["mensagem_fonte"]
+    assert len(log["falhas"]) == 4 and all("Request Rejected" in f for f in log["falhas"])
+    assert log["inlabs_configurado"] is False
+
+
+async def test_situacao_lida_parcial_e_sem_edicao(dou_falso):
+    _, log = await svc._buscar_portarias_ms(date(2026, 10, 20))
+    assert log["situacao_fonte"] == "lida" and log["mensagem_fonte"] == ""
+    dou_falso.paginas = {"do1": DO1, "do2": RECUSADA}
+    aceitos, log = await svc._buscar_portarias_ms(date(2026, 10, 20))
+    assert log["situacao_fonte"] == "parcial" and len(aceitos) == 3
+    dou_falso.paginas = {}
+    _, log = await svc._buscar_portarias_ms(date(2026, 10, 24))
+    assert log["situacao_fonte"] == "sem_edicao"
+
+
+async def test_email_e_historico_avisam_dou_nao_consultado(monkeypatch, db_session, dou_falso):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    Session = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    monkeypatch.setattr(database, "AsyncSessionLocal", Session)
+    enviados = []
+
+    async def envio(assunto, html):
+        enviados.append((assunto, html))
+        return {"ok": True}
+
+    monkeypatch.setattr(svc, "_enviar_email", envio)
+    dou_falso.paginas = {"do1": RECUSADA, "do2": RECUSADA, "DO1": RECUSADA, "DO2": RECUSADA}
+    await svc.executar_envio_diario(data_ref=date(2026, 11, 27))
+    assunto, html = enviados[0]
+    assert "FALHA" in assunto and "não consultado" in html and "Nenhum ato com impacto" not in html
+    async with Session() as s:
+        log = (await s.execute(select(EmailDiarioLog))).scalars().one()
+    assert log.status == StatusEnvio.FALHA and log.erro.startswith("DOU não consultado")
+    assert log.enviado_em is not None
+
+
+# ── INLABS ───────────────────────────────────────────────────────────────────
+
+def _zip_inlabs(*atos):
+    import io, zipfile
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for n, (titulo, orgao) in enumerate(atos):
+            z.writestr(f"{n}.xml", (
+                f'<xml><article name="x" pubName="DO1" artType="Portaria" pubDate="27/11/2026" '
+                f'artCategory="{orgao}" pdfPage="http://pesquisa.in.gov.br/x.jsp?a=1&amp;b=2">'
+                f"<body><Identifica><![CDATA[{titulo}]]></Identifica><Ementa/>"
+                f"<Texto><![CDATA[<p>Art. 1&#186; Texto do <b>ato</b>.</p>]]></Texto></body></article></xml>"
+            ))
+    return b.getvalue()
+
+
+@pytest.fixture
+def inlabs_falso(monkeypatch):
+    import services.inlabs_service as inl
+
+    class _Inlabs(_ClienteFalso):
+        login_ok = True
+        zips: dict = {}
+
+        def __init__(self, *a, **kw):
+            self.cookies = {}
+
+        async def post(self, url, data=None, **kw):
+            if _Inlabs.login_ok:
+                self.cookies[inl.COOKIE] = "c"
+            return httpx.Response(200, text="")
+
+        async def get(self, url, params=None, headers=None):
+            if url != inl.URL_DOWNLOAD:
+                return httpx.Response(200, text=RECUSADA)
+            c = _Inlabs.zips.get(params["dl"].split("-")[-1][:-4])
+            return httpx.Response(404) if c is None else httpx.Response(200, content=c)
+
+    _Inlabs.login_ok, _Inlabs.zips = True, {}
+    monkeypatch.setattr(svc.httpx, "AsyncClient", _Inlabs)
+    monkeypatch.setenv("INLABS_EMAIL", "teste@example.com")
+    monkeypatch.setenv("INLABS_SENHA", "senha-de-teste")
+    return _Inlabs
+
+
+async def test_inlabs_filtra_ms_e_inclui_edicao_extra(inlabs_falso):
+    inlabs_falso.zips = {
+        "DO1": _zip_inlabs(("PORTARIA GM/MS Nº 1, DE 26 DE NOVEMBRO DE 2026", "Ministério da Saúde/Gabinete do Ministro"),
+                           ("PORTARIA ANP Nº 2, DE 26 DE NOVEMBRO DE 2026", "Ministério de Minas e Energia")),
+        "DO2": _zip_inlabs(("PORTARIA Nº 3, DE 26 DE NOVEMBRO DE 2026", "Ministério da Saúde")),
+        "DO1E": _zip_inlabs(("PORTARIA SAPS/MS Nº 4, DE 27 DE NOVEMBRO DE 2026", "Ministério da Saúde")),
+    }
+    aceitos, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert [p["title"].split(",")[0] for p in aceitos] == ["PORTARIA GM/MS Nº 1", "PORTARIA SAPS/MS Nº 4"]
+    assert log["situacao_fonte"] == "lida" and log["falhas"] == []
+    assert aceitos[0]["urlAddress"] == "https://pesquisa.in.gov.br/x.jsp?a=1&b=2"
+    assert "Texto do ato" in aceitos[0]["content"]
+
+
+async def test_inlabs_sem_edicao_nao_e_falha(inlabs_falso):
+    _, log = await svc._buscar_portarias_ms(date(2026, 11, 28))
+    assert log["situacao_fonte"] == "sem_edicao" and log["falhas"] == []
+
+
+async def test_inlabs_login_recusado_nao_vaza_credencial(inlabs_falso):
+    inlabs_falso.login_ok = False
+    _, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert log["situacao_fonte"] == "indisponivel"
+    assert any("login não aceito" in f for f in log["falhas"])
+    assert "senha-de-teste" not in json.dumps(log) and "teste@example.com" not in json.dumps(log)
+
+
+async def test_inlabs_html_no_lugar_do_zip_e_falha(inlabs_falso):
+    inlabs_falso.zips = {"DO1": b"<html>login</html>", "DO2": b"<html>login</html>"}
+    _, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert log["situacao_fonte"] == "indisponivel"
+    assert any("não é um arquivo ZIP" in f for f in log["falhas"])
