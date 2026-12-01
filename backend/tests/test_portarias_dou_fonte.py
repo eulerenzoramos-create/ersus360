@@ -375,3 +375,36 @@ async def test_inlabs_html_no_lugar_do_zip_e_falha(inlabs_falso):
     _, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
     assert log["situacao_fonte"] == "indisponivel"
     assert any("não é um arquivo ZIP" in f for f in log["falhas"])
+
+
+async def test_inlabs_secao_lenta_nao_descarta_as_lidas(inlabs_falso, monkeypatch):
+    import asyncio
+    import services.inlabs_service as inl
+    inlabs_falso.zips = {"DO1": _zip_inlabs(("PORTARIA GM/MS Nº 1, DE 27 DE NOVEMBRO DE 2026", "Ministério da Saúde"))}
+    original = inl._baixar
+
+    async def baixar(c, dia, secao):
+        if secao == "DO2":
+            await asyncio.sleep(30)
+        return await original(c, dia, secao)
+
+    monkeypatch.setattr(inl, "_baixar", baixar)
+    monkeypatch.setattr(inl, "PRAZO_S", 1)
+    aceitos, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert len(aceitos) == 1 and log["situacao_fonte"] == "parcial"
+    assert "INLABS/DO2: download: não terminou em 1 s" in log["falhas"]
+
+
+@pytest.mark.parametrize("exc, trecho", [
+    (httpx.ConnectTimeout("x"), "login: servidor não aceitou a conexão"),
+    (httpx.ReadTimeout("x"), "login: não terminou em"),
+    (httpx.ConnectError("x"), "login: falha de conexão (ConnectError)"),
+])
+async def test_inlabs_diz_a_etapa_que_falhou(inlabs_falso, monkeypatch, exc, trecho):
+    async def post(self, *a, **kw):
+        raise exc
+
+    monkeypatch.setattr(inlabs_falso, "post", post)
+    _, log = await svc._buscar_portarias_ms(date(2026, 11, 27))
+    assert log["situacao_fonte"] == "indisponivel"
+    assert any(trecho in f for f in log["falhas"])
