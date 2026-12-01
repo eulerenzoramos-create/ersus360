@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import TetosMunicipais from "./InvestSUSTetos";
 import { TetoTresValores, valoresDoCard, ResumoGerencialTetos, SeletorExercicio } from "../components/investsus/TetoFinanceiro";
 import { INVESTSUS_API, cabecalhosInvestSUS, capturarLimites } from "../components/investsus/relay";
+import { PlanoSimulacao } from "../components/investsus/PlanoSimulacao";
 import { LimitesInvestSUS, AbaLimites } from "../components/investsus/LimitesInvestSUS";
 import { ExecucaoFinanceira, AlertasExecucao, RelatoriosExecucao, RepassesPlanos, baixar } from "./InvestSUSExecucao";
 import RegularizacaoContas from "../components/investsus/RegularizacaoContas";
@@ -1290,6 +1291,7 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
   const [addPagamento, setAddPagamento] = useState(false);
   const [addAtualizacao, setAddAtualizacao] = useState(false);
   const [elaborandoIA, setElaborandoIA] = useState(false);
+  const [simulando, setSimulando] = useState(false);
   const [atualizandoSituacao, setAtualizandoSituacao] = useState(false);
   const [novaSituacao, setNovaSituacao] = useState("");
   const [parecerForm, setParecerForm] = useState({
@@ -1332,6 +1334,9 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
   if (elaborandoIA) return <ElaborarPropostaIA id={id} pareceres={p.pareceres ?? []}
     onVoltar={() => { setElaborandoIA(false); qc.invalidateQueries({ queryKey: ["investsus-proposta", id] }); }} />;
 
+  if (simulando) return <PlanoSimulacao id={id}
+    onVoltar={() => { setSimulando(false); qc.invalidateQueries({ queryKey: ["investsus-proposta", id] }); }} />;
+
   const secoesConfig = [
     { key: "interno",     label: `Informações Internas — ${p.modalidade_rotulo ?? "modalidade"} · ${p.fase_rotulo ?? "fase"}` },
     { key: "execucao",    label: "Execução Física e Financeira" },
@@ -1352,8 +1357,8 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
   return (
     <div>
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-        <button style={{ ...S.btn(), padding: "5px 10px" }} onClick={onVoltar}>← Voltar</button>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, flexWrap: "wrap" as const }}>
+        <button style={{ ...S.btn(), padding: "5px 10px", whiteSpace: "nowrap" as const }} onClick={onVoltar}>← Voltar</button>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" as const }}>
             <span style={{ fontFamily: "monospace", fontSize: 13, fontWeight: 800, color: "#1e3a5f" }}>{p.numero_proposta}</span>
@@ -1366,6 +1371,9 @@ function DetalheProposta({ id, municipio_id, onVoltar }: { id: number; municipio
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" as const, justifyContent: "flex-end" }}>
           <button style={S.btn("#6d28d9")} onClick={() => setElaborandoIA(true)}>
             <Sparkles size={12} /> ELABORAR PROPOSTA COM IA
+          </button>
+          <button style={S.btn("#b45309")} onClick={() => setSimulando(true)}>
+            <DollarSign size={12} /> PLANO DE TRABALHO E SIMULAÇÃO
           </button>
           <button style={S.btn("#1e3a5f")} onClick={() => setAtualizandoSituacao(v => !v)}>
             <RefreshCw size={12} /> Atualizar Situação
