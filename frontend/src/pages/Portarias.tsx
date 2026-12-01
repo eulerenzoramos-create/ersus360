@@ -340,16 +340,18 @@ function InformeCard({ inf, idx, selecionado, onToggle, onEditar, onDeletar }: {
             </div>
 
             {(() => {
-              const isDireto = inf.link && inf.link.includes("in.gov.br/web/dou");
+              const tipoLink = tipoLinkDou(inf.link);
               return (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center" }}>
                   <a href={inf.link} target="_blank" rel="noopener noreferrer"
                     style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "#fff", fontWeight: 600, textDecoration: "none", background: "#1d4ed8", padding: "7px 16px", borderRadius: 6 }}>
-                    <ExternalLink size={12} /> {isDireto ? "Abrir Portaria no DOU" : "Buscar Portaria no DOU"}
+                    <ExternalLink size={12} /> {ROTULO_LINK_DOU[tipoLink]}
                   </a>
-                  {!isDireto && (
+                  {tipoLink !== "ato" && (
                     <span style={{ fontSize: 11, color: "#64748b" }}>
-                      (abre o DOU na data da portaria — localize pelo número)
+                      {tipoLink === "pagina"
+                        ? "(abre a página do jornal em que o ato foi publicado — localize pelo número)"
+                        : "(abre o DOU na data da portaria — localize pelo número)"}
                     </span>
                   )}
                 </div>
@@ -361,6 +363,23 @@ function InformeCard({ inf, idx, selecionado, onToggle, onEditar, onDeletar }: {
     </>
   );
 }
+
+// "ato": texto do ato; "pagina": página do jornal (link fornecido pelo INLABS); "data": edição do dia.
+function tipoLinkDou(link?: string): "ato" | "pagina" | "data" {
+  try {
+    const u = new URL(link || "");
+    const oficial = u.hostname === "in.gov.br" || u.hostname.endsWith(".in.gov.br");
+    if (oficial && /^\/(en\/)?web\/dou\//.test(u.pathname)) return "ato";
+    if (u.hostname === "pesquisa.in.gov.br") return "pagina";
+  } catch { /* link ausente ou inválido */ }
+  return "data";
+}
+
+const ROTULO_LINK_DOU = {
+  ato: "Abrir Portaria no DOU",
+  pagina: "Abrir página do DOU",
+  data: "Buscar Portaria no DOU",
+};
 
 function LimparNaoMsBtn({ onDone }: { onDone: () => void }) {
   const [loading, setLoading] = useState(false);
@@ -565,7 +584,7 @@ function BuscaRetroativa() {
                 const resumoCap = cap(inf.resumo || "");
                 const imp  = analisarImpacto(inf.titulo || "", resumoCap);
                 const link = inf.link || "https://www.in.gov.br/leiturajornal";
-                const linkLabel = link.includes("in.gov.br/web/dou") ? "Abrir portaria completa" : "Ver DOU na data de publicação";
+                const linkLabel = { ato: "Abrir portaria completa", pagina: "Abrir a página do DOU", data: "Ver DOU na data de publicação" }[tipoLinkDou(link)];
 
                 const conclusao = rel === "apui"
                   ? "Portaria com referência direta a Apuí/AM. Leitura integral do ato e dos anexos é obrigatória."
