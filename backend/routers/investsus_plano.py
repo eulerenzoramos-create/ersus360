@@ -208,7 +208,13 @@ async def sugestao(proposta_id: int, db: DbDep, user: UserDep, base: Literal["pl
             for n, v in x["valores"].items():
                 y["valores"][n] += pl.cent(v)
         linhas = [{**y, "valores": {n: c / 100 for n, c in y["valores"].items()}} for y in junto.values()]
+    filtro = None
+    programas = {a["programa"] for a in pl.oficiais_por_id(conteudo).values()}
+    if base != "elaboracao" and programa and programa in programas:
+        filtro = pl.restringir_ao_programa(linhas, conteudo, programa, _total(p))
+        linhas = filtro.pop("linhas")
     return {"base": base, "linhas": linhas, "fontes": fontes, "metodo": metodo, "naturezas_descartadas": descartadas,
+            "programa": programa if filtro else None, **(filtro or {"fora_do_programa": [], "ajuste": None, "sem_destino": 0}),
             "aviso": "Estimativa do ERSUS360 para ponto de partida. Não é dado do InvestSUS."}
 
 
