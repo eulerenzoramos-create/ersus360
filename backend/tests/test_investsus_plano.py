@@ -219,3 +219,21 @@ def test_nome_repetido_no_portal_e_mesmo_nome_em_dois_programas():
     assert pl.casar_oficial(linha, c, "PROGRAMA B")[0]["id_oficial"] == "71"
     mista = pl.normalizar_linhas([{"id_oficial": i, "valores": {"339030": 1000}} for i in ("11", "71")], {"339030"}, VALOR, of)
     assert any("um programa só" in a for a in pl.resumir(mista, VALOR, c, {"339030"})["avisos"])
+
+
+def test_estimativa_so_com_acoes_do_programa_e_limite_da_portaria():
+    c = pl.normalizar_leitura(_payload(), CNPJ)
+    linhas = [{"acao": "Manutenção do hospital", "id_oficial": "11", "grupo": "HOSPITALAR", "quadro": "AÇÕES E SERVIÇOS",
+               "origem": "oficial", "valores": {"339030": 100.0, "339039": 100.0}},
+              {"acao": "Outras ações", "id_oficial": "12", "grupo": "HOSPITALAR", "quadro": "AÇÕES E SERVIÇOS",
+               "origem": "oficial", "valores": {"339030": 600.0}},
+              {"acao": "CAPS", "id_oficial": None, "grupo": None, "quadro": "AÇÕES E SERVIÇOS", "origem": "historico",
+               "valores": {"339039": 300.0}}]
+    r = pl.restringir_ao_programa(linhas, c, "PROGRAMA A", 1000.0)
+    assert r["fora_do_programa"] == [{"acao": "CAPS", "valor": 300.0}] and r["sem_destino"] == 0
+    por = {x["id_oficial"]: x["valores"] for x in r["linhas"]}
+    assert por["12"] == {"339030": 500.0}                                   # 75% cortado para o limite de 50%
+    assert por["11"] == {"339030": 250.0, "339039": 250.0} and "limitadas" in r["ajuste"]
+    so_excecao = pl.restringir_ao_programa(linhas[1:], c, "PROGRAMA A", 1000.0)
+    assert so_excecao["sem_destino"] == 500.0 and so_excecao["linhas"][0]["valores"] == {"339030": 500.0}
+    assert pl.restringir_ao_programa(linhas[2:], c, "PROGRAMA A", 1000.0)["linhas"] == []

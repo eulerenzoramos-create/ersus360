@@ -217,6 +217,7 @@ function Simulacao({ id, data, aoMudar, sujo, setSujo }: { id: number; data: any
   const [escolhido, setEscolhido] = useState<string>(() => programaDe(c)); // o plano do InvestSUS aceita um programa só
   const programa = escolhido || (programas.length === 1 ? programas[0] : "");
   const doPrograma = oficiais.filter(a => a.programa === programa);
+  const semPrograma = programas.length > 1 && !programa; // a estimativa usa só as ações do programa escolhido
   const [extras, setExtras] = useState<string[]>(["339030", "339039"]); // colunas abertas sem valor
   const [nova, setNova] = useState("");
   const [celula, setCelula] = useState<{ chave: string; nat: string } | null>(null);
@@ -268,7 +269,19 @@ function Simulacao({ id, data, aoMudar, sujo, setSujo }: { id: number; data: any
     setMetodo(r);
     if (r.linhas.length) mudar(x => ({ ...x, nome: x.nome || "Estimativa", linhas: r.linhas.map(daApi) }));
   });
+  const rotuloGrupo = (a: any) => [a.quadro, a.grupo].filter(Boolean).join(" › ");
+  const doCatalogo = /^(of|todas|grupo):/.test(nova); // escolha feita na lista oficial
+  // "Todas as ações" do programa ou de um grupo: entram as que ainda não estão no cenário
+  const emLote = nova === "todas:" ? doPrograma : nova.startsWith("grupo:") ? doPrograma.filter(a => rotuloGrupo(a) === nova.slice(6)) : null;
   const incluir = () => {
+    if (emLote) {
+      const novas = emLote.filter(a => !c.linhas.some(l => l.id_oficial === a.id));
+      if (!novas.length) { setErro("Essas ações já estão no cenário."); return; }
+      setErro(null);
+      mudar(x => ({ ...x, linhas: [...x.linhas, ...novas.map(a => ({ chave: chaveNova(), id_oficial: a.id, acao: a.acao, grupo: a.grupo, quadro: a.quadro, origem: "oficial", txt: {} }))] }));
+      setNova("");
+      return;
+    }
     const quadroLivre = oficiais[0]?.quadro ?? quadros[0] ?? QUADRO_PADRAO; // ação digitada entra num quadro que já existe
     const of = nova.startsWith("of:") ? oficiais.find(a => a.id === nova.slice(3)) : null;
     const nome = of ? of.acao : nova.trim();
@@ -308,16 +321,21 @@ function Simulacao({ id, data, aoMudar, sujo, setSujo }: { id: number; data: any
           <label style={rotulo}>Nome do cenário<input style={{ ...campo, fontWeight: 400, marginTop: 4 }} maxLength={120} value={c.nome} onChange={e => mudar(x => ({ ...x, nome: e.target.value }))} /></label>
           <label style={rotulo}>Observação (opcional)<input style={{ ...campo, fontWeight: 400, marginTop: 4 }} maxLength={2000} value={c.observacao} onChange={e => mudar(x => ({ ...x, observacao: e.target.value }))} /></label>
         </div>
-        <div style={rotulo}>Preencher com base em</div>
+        <div style={rotulo}>Preencher com base em{semPrograma && <span style={{ fontWeight: 400, color: "#92400e" }}> (escolha antes o programa, mais abaixo)</span>}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button style={btn()} disabled={ocupado} onClick={() => sugerir("planos")}>Planos oficiais anteriores</button>
-          <button style={btn()} disabled={ocupado} onClick={() => sugerir("gastos")}>Notas e pagamentos lançados</button>
+          <button style={btn()} disabled={ocupado || semPrograma} title={semPrograma ? "Escolha antes o programa" : undefined} onClick={() => sugerir("planos")}>Planos oficiais anteriores</button>
+          <button style={btn()} disabled={ocupado || semPrograma} title={semPrograma ? "Escolha antes o programa" : undefined} onClick={() => sugerir("gastos")}>Notas e pagamentos lançados</button>
           <button style={btn()} disabled={ocupado} onClick={() => sugerir("elaboracao")}>Aba Ações da proposta com IA</button>
         </div>
         {metodo && <div style={{ marginTop: 10 }}>{metodo.linhas.length
           ? <Caixa tipo="aviso"><b>{metodo.base === "elaboracao" ? "Trazido do ERSUS360." : "Estimativa."}</b> {metodo.metodo}{metodo.fontes.length > 0 && <> Propostas usadas: {metodo.fontes.join(", ")}.</>}
-              {metodo.naturezas_descartadas.length > 0 && <> Naturezas fora da lista desta proposta, não usadas: {metodo.naturezas_descartadas.join(", ")}.</>} Confira e ajuste antes de salvar.</Caixa>
-          : <Caixa tipo="info">Não há dados no ERSUS360 para essa base. Nada foi preenchido.</Caixa>}</div>}
+              {metodo.naturezas_descartadas.length > 0 && <> Naturezas fora da lista desta proposta, não usadas: {metodo.naturezas_descartadas.join(", ")}.</>}
+              {metodo.programa && <> Ficaram só as ações permitidas em {metodo.programa}, com o valor redistribuído entre elas.</>}
+              {metodo.ajuste && <> {metodo.ajuste}</>}
+              {metodo.sem_destino > 0 && <> Faltou ação permitida para {brl(metodo.sem_destino)}: escolha no catálogo.</>} Confira e ajuste antes de salvar.
+              {metodo.fora_do_programa.length > 0 && <details style={{ marginTop: 6 }}><summary style={{ cursor: "pointer" }}>Ações anteriores que não existem neste programa ({metodo.fora_do_programa.length}), não usadas</summary>
+                <ul style={{ margin: "4px 0 0 18px", padding: 0, listStyle: "disc" }}>{metodo.fora_do_programa.map((x: any, i: number) => <li key={i}>{x.acao}</li>)}</ul></details>}</Caixa>
+          : <Caixa tipo="info">{metodo.fora_do_programa?.length ? `Nenhuma ação anterior existe em ${metodo.programa}. Nada foi preenchido.` : "Não há dados no ERSUS360 para essa base. Nada foi preenchido."}</Caixa>}</div>}
       </div>
 
       {!data.naturezas.oficial && <Caixa tipo="aviso">As naturezas oficiais desta proposta ainda não foram lidas. A lista abaixo é a de referência do ERSUS360.</Caixa>}
@@ -337,16 +355,18 @@ function Simulacao({ id, data, aoMudar, sujo, setSujo }: { id: number; data: any
             <select style={{ ...campo, fontWeight: 400, marginTop: 4 }} value={programa} onChange={e => { setEscolhido(e.target.value); setNova(""); }}>
               <option value="">Escolher</option>{programas.map(p => <option key={p}>{p}</option>)}</select></label>}
           {oficiais.length > 0 && <label style={{ ...rotulo, flex: "1 1 280px", marginBottom: 0 }}>Ação do catálogo oficial
-            <select disabled={!programa} style={{ ...campo, fontWeight: 400, marginTop: 4 }} value={nova.startsWith("of:") ? nova : ""} onChange={e => setNova(e.target.value)}>
+            <select disabled={!programa} style={{ ...campo, fontWeight: 400, marginTop: 4 }} value={doCatalogo ? nova : ""} onChange={e => setNova(e.target.value)}>
               <option value="">{programa ? "Escolher" : "Escolha antes o programa"}</option>
-              {[...new Set(doPrograma.map(a => [a.quadro, a.grupo].filter(Boolean).join(" › ")))].map(g => <optgroup key={g} label={g}>
-                {doPrograma.filter(a => [a.quadro, a.grupo].filter(Boolean).join(" › ") === g).map(a => <option key={`${g}${a.id}`} value={`of:${a.id}`}>{a.acao}</option>)}</optgroup>)}
+              {doPrograma.length > 0 && <option value="todas:">Todas as ações do programa ({doPrograma.length})</option>}
+              {[...new Set(doPrograma.map(rotuloGrupo))].map(g => { const itens = doPrograma.filter(a => rotuloGrupo(a) === g); return <optgroup key={g} label={g}>
+                <option value={`grupo:${g}`}>Todas as ações deste grupo ({itens.length})</option>
+                {itens.map(a => <option key={`${g}${a.id}`} value={`of:${a.id}`}>{a.acao}</option>)}</optgroup>; })}
             </select></label>}
           <label style={{ ...rotulo, flex: "1 1 280px", marginBottom: 0 }}>{oficiais.length ? "Ou digite outra ação" : "Ação"}
-            <input list="acoes-referencia" style={{ ...campo, fontWeight: 400, marginTop: 4 }} maxLength={300} value={nova.startsWith("of:") ? "" : nova}
+            <input list="acoes-referencia" style={{ ...campo, fontWeight: 400, marginTop: 4 }} maxLength={300} value={doCatalogo ? "" : nova}
               onChange={e => setNova(e.target.value)} onKeyDown={e => e.key === "Enter" && incluir()} /></label>
           <datalist id="acoes-referencia">{data.acoes_referencia.map((a: string) => <option key={a} value={a} />)}</datalist>
-          <button style={btn("#1e3a5f")} onClick={incluir} disabled={!nova.trim()}><Plus size={13} /> Incluir ação</button>
+          <button style={btn("#1e3a5f")} onClick={incluir} disabled={!nova.trim()}><Plus size={13} /> {emLote ? `Incluir ${emLote.length} ações` : "Incluir ação"}</button>
         </div>
 
         {!c.linhas.length && <div style={{ fontSize: 13, color: "#6b7280", padding: "14px 0" }}>Inclua uma ação para distribuir {brl(data.proposta.valor)}.</div>}

@@ -331,3 +331,34 @@ def casar_oficial(linhas: list[dict], leitura: dict | None, programa: str | None
             x = {**x, "quadro": quadro_de(x["quadro"], oficiais)}
         out.append(x)
     return out
+
+
+def restringir_ao_programa(linhas: list[dict], leitura: dict | None, programa: str, total: float) -> dict:
+    """Deixa na estimativa só ações do catálogo do programa escolhido e redistribui o total entre elas na mesma
+    proporção. Ações fora da portaria ficam no limite do portal (percentual do plano); o excedente vai para as demais.
+    → {linhas, fora_do_programa: [{acao, valor}], ajuste: texto | None, sem_destino: R$ que não coube}."""
+    of = oficiais_por_id(leitura)
+    dentro = [x for x in linhas if of.get(x.get("id_oficial") or "", {}).get("programa") == programa]
+    fora_prog = [{"acao": x["acao"], "valor": sum(cent(v) for v in x["valores"].values()) / 100}
+                 for x in linhas if x not in dentro]
+    alvo = cent(total)
+    excecao = [x for x in dentro if of[x["id_oficial"]]["fora_portaria"] and of[x["id_oficial"]]["percentual_portaria"] is not None]
+    normais = [x for x in dentro if x not in excecao]
+    peso = lambda xs: sum(cent(v) for x in xs for v in x["valores"].values())
+    we, wn = peso(excecao), peso(normais)
+    ajuste = None
+    if we + wn == 0:
+        return {"linhas": [], "fora_do_programa": fora_prog, "ajuste": None, "sem_destino": total}
+    para_excecao = alvo if not wn else round(alvo * we / (we + wn))
+    if excecao:
+        pct = sum(of[x["id_oficial"]]["percentual_portaria"] for x in excecao) / len(excecao)
+        teto = round(alvo * pct / 100)
+        if para_excecao > teto:
+            ajuste = (f"As ações fora da portaria ficariam com {brl(para_excecao / 100)}; foram limitadas a {brl(teto / 100)} "
+                      f"({pct:g}% do plano)" + (", e a diferença foi para as demais ações na mesma proporção." if wn else "."))
+            para_excecao = teto
+    para_normais = alvo - para_excecao if wn else 0
+    rateio = lambda xs, c: ratear([{**x, "pesos": x["valores"]} for x in xs], c / 100) if c > 0 else []
+    novas = rateio(excecao, para_excecao) + rateio(normais, para_normais)
+    return {"linhas": novas, "fora_do_programa": fora_prog, "ajuste": ajuste,
+            "sem_destino": (alvo - para_excecao - para_normais) / 100}
