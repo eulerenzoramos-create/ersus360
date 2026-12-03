@@ -377,6 +377,29 @@ async def test_inlabs_html_no_lugar_do_zip_e_falha(inlabs_falso):
     assert any("não é um arquivo ZIP" in f for f in log["falhas"])
 
 
+@pytest.mark.parametrize("resposta", [b"", b"<html><body>Arquivo inexistente</body></html>"])
+async def test_inlabs_edicao_extra_inexistente_nao_e_falha(inlabs_falso, resposta):
+    """Sem edição extra no dia o INLABS responde 200 com página/vazio em vez de 404."""
+    inlabs_falso.zips = {
+        "DO1": _zip_inlabs(("PORTARIA GM/MS Nº 1, DE 2 DE DEZEMBRO DE 2026", "Ministério da Saúde")),
+        "DO2": _zip_inlabs(("PORTARIA Nº 3, DE 2 DE DEZEMBRO DE 2026", "Ministério da Saúde")),
+        "DO1E": resposta, "DO2E": resposta,
+    }
+    aceitos, log = await svc._buscar_portarias_ms(date(2026, 12, 2))
+    assert len(aceitos) == 1
+    assert log["situacao_fonte"] == "lida" and log["falhas"] == []
+
+
+async def test_inlabs_extra_com_tela_de_login_continua_falha(inlabs_falso):
+    inlabs_falso.zips = {
+        "DO1": _zip_inlabs(("PORTARIA GM/MS Nº 1, DE 2 DE DEZEMBRO DE 2026", "Ministério da Saúde")),
+        "DO1E": b'<form action="logar.php"><input name="password"></form>',
+    }
+    _, log = await svc._buscar_portarias_ms(date(2026, 12, 2))
+    assert log["situacao_fonte"] == "parcial"
+    assert any("INLABS/DO1E" in f and "tela de login" in f for f in log["falhas"])
+
+
 async def test_inlabs_secao_lenta_nao_descarta_as_lidas(inlabs_falso, monkeypatch):
     import asyncio
     import services.inlabs_service as inl
