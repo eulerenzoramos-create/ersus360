@@ -2521,12 +2521,40 @@ async def _parlamentar(db, nome: str | None, tipo: str | None) -> Parlamentar | 
     return p
 
 
+async def _em_uso_na_execucao(db, coluna, ids: list[int]) -> set[int]:
+    """Ids de ação/natureza oficiais já levados para a Execução financeira (não podem ser apagados)."""
+    from models.investsus_execucao import AcaoExecucao
+    if not ids:
+        return set()
+    return set((await db.execute(select(coluna).where(coluna.in_(ids)))).scalars().all())
+
+
+async def _retirar(db, itens: list, coluna, zerar) -> int:
+    """Tira o que o InvestSUS não mostra mais. O que está na Execução fica, com valor zerado."""
+    em_uso = await _em_uso_na_execucao(db, coluna, [i.id for i in itens])
+    for i in itens:
+        if i.id in em_uso:
+            zerar(i)
+        else:
+            await db.delete(i)
+    return len(itens)
+
+
+def _zerar_acao(a) -> None:
+    a.valor = 0.0
+    a.situacao_execucao = "cancelada"
+
+
+def _zerar_natureza(n) -> None:
+    n.valor_previsto = 0.0
+
+
 async def aplicar_detalhes(db, mid: int, cnpj_fundo: str, detalhes: list[dict], usuario: str) -> dict:
     from services.investsus_detalhe import normalizar_detalhe
 
     cont = {"propostas": 0, "nao_encontradas": 0, "outro_cnpj": 0, "classificadas": 0,
             "pareceres_novos": 0, "repasses_novos": 0, "unidades": 0, "planos": 0,
-            "metas": 0, "naturezas": 0, "anexos_novos": 0, "alertas": 0}
+            "metas": 0, "naturezas": 0, "anexos_novos": 0, "alertas": 0, "retirados": 0}
     for det in detalhes:
         d = normalizar_detalhe(det, cnpj_fundo)
         if not d["numero"]:
@@ -2589,7 +2617,21 @@ async def aplicar_detalhes(db, mid: int, cnpj_fundo: str, detalhes: list[dict], 
             cont["unidades"] += 1
         await db.flush()
 
-        # Planos de trabalho, metas (ações/serviços) e naturezas de despesa
+        # Planos de trabalho, metas (ações/serviços) e naturezas de despesa.
+        # O plano gravado espelha o último plano lido: quando o plano é editado no InvestSUS as metas
+        # ganham ids novos, e as antigas apareciam duplicadas. Só se apaga com a leitura completa.
+        from models.investsus_execucao import AcaoExecucao
+        ids_cadastro = {str(u["id_plano"]) for u in d["unidades"] if u.get("id_plano")}
+        completo = d["tem_cadastro"] and ids_cadastro == {pl["id_externo"] for pl in d["planos"]}
+        if completo:
+            antigos = (await db.execute(select(PlanoTrabalho).options(selectinload(PlanoTrabalho.acoes)).where(
+                PlanoTrabalho.proposta_id == prop.id, PlanoTrabalho.id_externo.is_not(None),
+                PlanoTrabalho.id_externo.not_in(ids_cadastro or {""})))).scalars().all()
+            for velho in antigos:
+                cont["retirados"] += await _retirar(db, list(velho.acoes), AcaoExecucao.acao_servico_id, _zerar_acao)
+                await db.flush()
+                if not (await db.execute(select(AcaoServico.id).where(AcaoServico.plano_id == velho.id))).first():
+                    await db.delete(velho)
         for pl in d["planos"]:
             plano = (await db.execute(select(PlanoTrabalho).where(
                 PlanoTrabalho.proposta_id == prop.id, PlanoTrabalho.id_externo == pl["id_externo"]))).scalar_one_or_none()
@@ -2617,6 +2659,11 @@ async def aplicar_detalhes(db, mid: int, cnpj_fundo: str, detalhes: list[dict], 
                 acao.meta_qualitativa = m["caminho"]
                 acao.valor = m["valor"]
                 cont["metas"] += 1
+            vigentes = {m["id_externo"] for m in pl["metas"]}
+            sobras = (await db.execute(select(AcaoServico).where(
+                AcaoServico.plano_id == plano.id, AcaoServico.id_externo.is_not(None),
+                AcaoServico.id_externo.not_in(vigentes or {""})))).scalars().all()
+            cont["retirados"] += await _retirar(db, list(sobras), AcaoExecucao.acao_servico_id, _zerar_acao)
         # Naturezas: um plano por estabelecimento, e a mesma natureza pode aparecer em vários.
         # O previsto da proposta é a SOMA dos planos (antes o último plano sobrescrevia os demais).
         soma_nat: dict[str, dict] = {}
@@ -2634,6 +2681,11 @@ async def aplicar_detalhes(db, mid: int, cnpj_fundo: str, detalhes: list[dict], 
             nat.descricao = n["descricao"] or nat.descricao
             nat.valor_previsto = round(n["valor"], 2)
             cont["naturezas"] += 1
+        if completo and d["planos"]:
+            sobras = (await db.execute(select(NaturezaDespesa).where(
+                NaturezaDespesa.proposta_id == prop.id, NaturezaDespesa.codigo.not_in(set(soma_nat) or {""})))).scalars().all()
+            cont["retirados"] += await _retirar(db, list(sobras), AcaoExecucao.natureza_id, _zerar_natureza)
+        await db.flush()
 
         # Pareceres e diligências (chave: idParecer do InvestSUS)
         novos_dilig = []
