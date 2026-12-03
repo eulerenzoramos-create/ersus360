@@ -293,6 +293,22 @@ function InformeCard({ inf, idx, selecionado, onToggle, onEditar, onDeletar }: {
           </span>
         </div>
 
+        {/* Onde a portaria cita Apuí — sempre visível para conferir na hora */}
+        {Array.isArray(inf.mencoes) && inf.mencoes.length > 0 && (
+          <div style={{ padding: "8px 14px", background: "#fef2f2", borderTop: "1px solid #fecaca", fontSize: 12, color: "#7f1d1d" }}>
+            <div style={{ fontWeight: 800, color: "#b91c1c", marginBottom: 4 }}>
+              📍 Esta portaria cita Apuí/AM — confira o texto e os anexos
+              {inf.link && (
+                <a href={inf.link} target="_blank" rel="noopener noreferrer"
+                  style={{ marginLeft: 10, color: "#1d4ed8", fontWeight: 700 }}>Abrir no Diário Oficial ↗</a>
+              )}
+            </div>
+            {inf.mencoes.map((m: any, i: number) => (
+              <div key={i} style={{ marginTop: 2 }}><b>{m.forma}:</b> {m.trecho}</div>
+            ))}
+          </div>
+        )}
+
         {erroIA && (
           <div style={{ padding: "6px 14px", background: "#fef2f2", borderTop: "1px solid #fca5a5", fontSize: 11, color: "#991b1b" }}>
             ⚠ {erroIA}
@@ -811,12 +827,26 @@ function BuscaRetroativa() {
               )}
             </div>
           )}
+          {/* Aviso: portaria que cita Apuí */}
+          {(resultado.apui || []).length > 0 && (
+            <div role="alert" style={{ background: "#fef2f2", border: "2px solid #dc2626", borderRadius: 8, padding: "10px 14px", marginBottom: 12, color: "#7f1d1d", fontSize: 13 }}>
+              <div style={{ fontWeight: 800, color: "#b91c1c", marginBottom: 4 }}>
+                📍 {(resultado.apui || []).length} portaria(s) citam Apuí/AM nesta data — verificar agora
+              </div>
+              {(resultado.apui || []).map((p: any, i: number) => (
+                <div key={i} style={{ marginTop: 2 }}>
+                  • <b>{p.titulo}</b>
+                  {p.link && <a href={p.link} target="_blank" rel="noopener noreferrer" style={{ marginLeft: 8, color: "#1d4ed8", fontWeight: 600 }}>abrir ↗</a>}
+                </div>
+              ))}
+            </div>
+          )}
           {/* Resumo KPIs */}
           {resultado.situacao_fonte !== "indisponivel" && (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" as const, marginBottom: 12 }}>
             {[
               { label: "MS validados",   val: resultado.total,                cor: "#1d4ed8", bg: "#eff6ff" },
-              { label: "Apuí/AM",        val: (resultado.apui||[]).length,    cor: "#059669", bg: "#f0fdf4" },
+              { label: "Cita Apuí/AM",   val: (resultado.apui||[]).length,    cor: "#dc2626", bg: "#fef2f2" },
               { label: "Federal Munic.", val: (resultado.federal||[]).length,  cor: "#0284c7", bg: "#f0f9ff" },
               { label: "Estado AM",      val: (resultado.amazonas||[]).length, cor: "#7c3aed", bg: "#faf5ff" },
               { label: "Sem impacto",    val: (resultado.sem_impacto||[]).length, cor: "#6b7280", bg: "#f8fafc" },

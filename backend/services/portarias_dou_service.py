@@ -491,6 +491,50 @@ TERMOS_APUI = [
     "município de apuí",
     "secretaria municipal de saúde de apuí",
 ]
+# ── Menção ao município de Apuí (texto e anexos da portaria) ──────────────────
+# Os anexos do MS trazem o município de várias formas: nome (com ou sem acento, em
+# maiúsculas nas tabelas), IBGE de 7 ou de 6 dígitos (padrão das planilhas do MS),
+# CNPJ do Fundo Municipal de Saúde ou CNES da Secretaria. Qualquer uma basta.
+CNPJ_FUNDO_APUI = "12834320000126"
+CNES_APUI = ("6820662",)  # Secretaria Municipal de Saúde de Apuí
+_PADROES_APUI: list[tuple[str, str]] = [
+    ("nome do município", r"\bapui\b"),
+    ("código IBGE (7 dígitos)", r"(?<!\d)1300144(?!\d)"),
+    ("código IBGE (6 dígitos)", r"(?<![\d.])130014(?![\d/])"),  # não pega nº de processo 25000.130014/2026
+    ("CNPJ do Fundo Municipal de Saúde", r"12\.?834\.?320/?0001-?26"),
+] + [("CNES da Secretaria Municipal de Saúde", rf"(?<!\d){c}(?!\d)") for c in CNES_APUI]
+
+
+def _sem_acento_mesmo_tamanho(texto: str) -> str:
+    """Minúsculas sem acento, com o MESMO tamanho do texto original (posições batem)."""
+    import unicodedata
+    return "".join((unicodedata.normalize("NFD", ch)[:1] or ch) for ch in texto).lower()
+
+
+def mencoes_municipio(texto: str, limite: int = 6) -> list[dict]:
+    """Onde a portaria cita Apuí: [{forma, trecho}] com até `limite` trechos do texto oficial."""
+    if not texto:
+        return []
+    norm = _sem_acento_mesmo_tamanho(texto)
+    achados: list[tuple[int, str, int]] = []
+    for forma, padrao in _PADROES_APUI:
+        for m in re.finditer(padrao, norm):
+            achados.append((m.start(), forma, m.end()))
+    achados.sort()
+    saida: list[dict] = []
+    ultimo_fim = -1
+    for ini, forma, fim in achados:
+        if ini < ultimo_fim:  # mesmo trecho já citado
+            continue
+        a, b = max(0, ini - 90), min(len(texto), fim + 90)
+        trecho = re.sub(r"\s+", " ", texto[a:b]).strip()
+        saida.append({"forma": forma, "trecho": ("…" if a else "") + trecho + ("…" if b < len(texto) else "")})
+        ultimo_fim = b
+        if len(saida) >= limite:
+            break
+    return saida
+
+
 TERMOS_AMAZONAS = [
     "estado do amazonas", "governo do amazonas",
     "secretaria de estado da saúde do amazonas", "sesau",
@@ -1195,7 +1239,8 @@ def _classificar(p: dict, data_ref: date | None = None) -> dict:
     numero = numero_orig.lower()
     texto  = f"{titulo} {corpo} {numero}"
 
-    if any(t in texto for t in TERMOS_APUI):
+    mencoes = mencoes_municipio(f"{titulo_orig}\n{numero_orig}\n{corpo_orig}")
+    if mencoes:
         relevancia = "apui"
     elif any(t in texto for t in TERMOS_AMAZONAS):
         relevancia = "amazonas"
@@ -1225,6 +1270,8 @@ def _classificar(p: dict, data_ref: date | None = None) -> dict:
         "_resumo":     _capitalizar_sentencas(corpo_orig[:600]) if corpo_orig else "(Acesse o link para ver o conteúdo completo)",
         "_orgao":      orgao_orig,
         "_valores":    valores,
+        "_mencoes":    mencoes,
+        "_corpo":      corpo_orig,
     }
 
 
@@ -1811,9 +1858,12 @@ async def _salvar_portarias_db(
     resultado_email: dict,
     modo: str = "auto",
     usuario: str | None = None,
+    avisar_por_email: bool = True,
 ) -> None:
     """
     Salva portarias classificadas e log de execução no banco de dados.
+    Portaria NOVA que cita Apuí gera na hora um alerta no sino e um e-mail curto
+    (avisar_por_email=False quando o e-mail diário já vai junto).
     Usa a chave_dedup para evitar inserções duplicadas (INSERT OR IGNORE).
     """
     try:
@@ -1824,6 +1874,7 @@ async def _salvar_portarias_db(
 
         agora = datetime.utcnow()
         sem_impacto = [p for p in portarias if p["_relevancia"] == "sem_impacto"]
+        novas_apui: list[dict] = []
 
         async with AsyncSessionLocal() as db:
             # ── Salva portarias ───────────────────────────────────────────────
@@ -1859,12 +1910,16 @@ async def _salvar_portarias_db(
                     impacto_administrativo=_json.dumps(impacto["administrativo"], ensure_ascii=False),
                     providencias=_json.dumps(impacto["providencias"], ensure_ascii=False),
                     chave_dedup=chave,
+                    corpo_completo=(p.get("_corpo") or None),
+                    mencoes_municipio=(_json.dumps(p["_mencoes"], ensure_ascii=False) if p.get("_mencoes") else None),
                     status="processado",
                     capturado_em=agora,
                     processado_em=agora,
                 )
                 db.add(row)
                 inseridos += 1
+                if p.get("_relevancia") == "apui":
+                    novas_apui.append(p)
 
             # ── Salva log de execução ─────────────────────────────────────────
             apui    = [p for p in portarias if p["_relevancia"] == "apui"]
@@ -1901,8 +1956,76 @@ async def _salvar_portarias_db(
                 "[DB] %s — %d inseridas, %d duplicatas ignoradas",
                 data_ref, inseridos, duplicatas
             )
+        if novas_apui:
+            await avisar_portarias_apui(novas_apui, data_ref, enviar_email=avisar_por_email)
     except Exception as exc:
         logger.error("[DB] Falha ao salvar portarias no banco: %s", exc, exc_info=True)
+
+
+def _html_aviso_apui(portarias: list[dict], data_ref: date) -> str:
+    blocos = []
+    for p in portarias:
+        trechos = "".join(
+            f"<li style='margin-bottom:6px'><b>{m['forma']}:</b> {m['trecho']}</li>" for m in p.get("_mencoes", []))
+        blocos.append(
+            f"<div style='border:2px solid #dc2626;border-radius:8px;padding:12px;margin-bottom:12px'>"
+            f"<div style='font-weight:700;color:#991b1b'>{p.get('_titulo', '')}</div>"
+            f"<div style='font-size:12px;color:#475569;margin:4px 0'>{p.get('_orgao', '')} · DOU {data_ref.strftime('%d/%m/%Y')}</div>"
+            f"<ul style='font-size:13px;padding-left:18px'>{trechos}</ul>"
+            f"<a href='{p.get('_link', '')}' style='color:#1d4ed8;font-weight:700'>Abrir a portaria no Diário Oficial</a></div>")
+    return (
+        "<div style='font-family:Arial,sans-serif;max-width:680px'>"
+        "<h2 style='color:#dc2626;margin:0 0 6px'>📍 Portaria do Ministério da Saúde cita Apuí/AM</h2>"
+        f"<p style='font-size:13px;color:#334155'>O ERSUS360 encontrou {len(portarias)} portaria(s) nova(s) que citam o "
+        "município (nome, IBGE, CNPJ do Fundo ou CNES). Verifique o texto integral e os anexos.</p>"
+        + "".join(blocos) + "</div>")
+
+
+async def avisar_portarias_apui(portarias: list[dict], data_ref: date, enviar_email: bool = True) -> dict:
+    """Aviso imediato de portaria nova que cita Apuí: alerta urgente na central (sino) e e-mail curto.
+    Chamado só para portarias recém-inseridas — a mesma portaria não gera aviso de novo."""
+    resultado = {"alertas": 0, "email": None}
+    try:
+        from database import AsyncSessionLocal
+        from models.alerta import Alerta, SeveridadeAlerta
+        from models.municipio import Municipio
+        from sqlalchemy import select
+        async with AsyncSessionLocal() as db:
+            mun = (await db.execute(select(Municipio).where(Municipio.codigo_ibge == MUNICIPIO_IBGE))).scalar_one_or_none()
+            if mun is not None:
+                for p in portarias:
+                    trecho = (p.get("_mencoes") or [{}])[0].get("trecho", "")
+                    db.add(Alerta(
+                        municipio_id=mun.id, modulo="Portarias FNS",
+                        titulo=f"Portaria cita Apuí: {p.get('_titulo', '')}"[:200],
+                        descricao=(f"DOU {data_ref.strftime('%d/%m/%Y')}. Trecho: {trecho} Link: {p.get('_link', '')}")[:2000],
+                        severidade=SeveridadeAlerta.CRITICO,
+                    ))
+                    resultado["alertas"] += 1
+                await db.commit()
+    except Exception as exc:
+        logger.error("[Portarias] Falha ao gravar alerta de portaria que cita Apuí: %s", exc, exc_info=True)
+    if enviar_email:
+        try:
+            assunto = (f"ERSUS360 — 📍 Portaria cita Apuí/AM — DOU {data_ref.strftime('%d/%m/%Y')}"
+                       + (f" ({len(portarias)})" if len(portarias) > 1 else ""))
+            resultado["email"] = await _enviar_email_com_tentativas(assunto, _html_aviso_apui(portarias, data_ref))
+        except Exception as exc:
+            logger.error("[Portarias] Falha no e-mail de portaria que cita Apuí: %s", exc)
+            resultado["email"] = {"ok": False, "erro": str(exc)}
+    return resultado
+
+
+async def varredura_portarias_apui(data_ref: date | None = None) -> dict:
+    """Varredura rápida ao longo do dia: lê o DOU, grava o que for novo e avisa na hora o que cita Apuí.
+    Não manda o e-mail diário (ele continua no horário dele)."""
+    data_ref = data_ref or date.today()
+    brutos, log_exec = await _buscar_portarias_ms(data_ref)
+    portarias = [_classificar(p, data_ref) for p in brutos]
+    await _salvar_portarias_db(portarias, data_ref, log_exec, {"ok": False}, modo="varredura", usuario=None)
+    return {"data": data_ref.isoformat(), "total": len(portarias),
+            "apui": len([p for p in portarias if p["_relevancia"] == "apui"]),
+            "situacao_fonte": log_exec.get("situacao_fonte")}
 
 
 async def _registrar_envio_email(
@@ -1991,7 +2114,8 @@ async def executar_envio_diario(
 
     # Persiste no banco (não bloqueia retorno se falhar)
     try:
-        await _salvar_portarias_db(portarias, data_ref, log_exec, resultado, modo, usuario)
+        await _salvar_portarias_db(portarias, data_ref, log_exec, resultado, modo, usuario,
+                                   avisar_por_email=not resultado.get("ok"))
     except Exception as exc:
         logger.error("[Portarias] Falha ao persistir no banco: %s", exc)
         resultado["aviso_db"] = f"Dados não persistidos no banco: {exc}"

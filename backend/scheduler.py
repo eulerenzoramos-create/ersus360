@@ -103,6 +103,18 @@ async def _job_sync_consultafns() -> None:
             logger.error("[Scheduler] Erro sync consultafns: %s", exc, exc_info=True)
 
 
+async def _job_portarias_varredura_apui() -> None:
+    """Varredura rápida do DOU ao longo do dia: portaria nova que cita Apuí gera aviso na hora
+    (sino + e-mail curto). Não envia o e-mail diário."""
+    try:
+        from services.portarias_dou_service import varredura_portarias_apui
+        r = await varredura_portarias_apui()
+        logger.info("[Scheduler] Portarias MS (varredura): %s lidas, %s citam Apuí, fonte %s",
+                    r.get("total"), r.get("apui"), r.get("situacao_fonte"))
+    except Exception as exc:
+        logger.error("[Scheduler] Erro na varredura de portarias: %s", exc, exc_info=True)
+
+
 async def _job_portarias_ms() -> None:
     """Job: busca portarias MS no DOU e envia e-mail diário."""
     logger.info("[Scheduler] Iniciando agente de portarias MS — DOU...")
@@ -742,6 +754,15 @@ def start_scheduler() -> None:
         id="portarias_ms_email",
         replace_existing=True,
         misfire_grace_time=3600,
+    )
+
+    # Job 5b: varredura rápida do DOU para portaria que cita Apuí (aviso imediato), várias vezes ao dia
+    scheduler.add_job(
+        _job_portarias_varredura_apui,
+        CronTrigger(hour="6,8,11,15", minute=15, day_of_week="mon-fri", timezone="America/Manaus"),
+        id="portarias_ms_varredura_apui",
+        replace_existing=True,
+        misfire_grace_time=1800,
     )
 
     # Job 6: Monitor SCNES/Sprint — toda segunda-feira às 07:00 (America/Manaus)

@@ -197,6 +197,8 @@ async def _migrar_investsus_federal() -> None:
         # execução financeira: elemento de despesa por lançamento e finalidade da ação
         "is_exec_lancamentos": [("natureza_despesa", "VARCHAR(20)")],
         "is_exec_acoes": [("grupo", "VARCHAR(300)")],
+        # Portarias do DOU: trechos onde o município é citado
+        "portarias_dou": [("mencoes_municipio", "TEXT")],
     }
     sqlite = _raw_url.startswith("sqlite")
     async with engine.begin() as conn:
