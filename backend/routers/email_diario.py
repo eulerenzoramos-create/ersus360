@@ -227,9 +227,12 @@ async def buscar_dou_retroativo(
             "impacto":     impacto_texto,
             "link":        link,
             "valores":     p.get("_valores", []),
+            "mencoes":     p.get("_mencoes", []),
         }
 
-    relevantes = [p for p in portarias if p["_relevancia"] in ("apui", "amazonas", "federal")]
+    _ordem = {"apui": 0, "amazonas": 1, "federal": 2}
+    relevantes = sorted([p for p in portarias if p["_relevancia"] in ("apui", "amazonas", "federal")],
+                        key=lambda p: _ordem[p["_relevancia"]])
     informes   = [_gerar_informe(p) for p in relevantes]
 
     resultado = {
@@ -266,6 +269,14 @@ async def buscar_dou_retroativo(
             resultado["aviso_db"] = f"Dados não persistidos: {exc}"
 
     return resultado
+
+
+def _mencoes_salvas(p) -> list:
+    import json as _json
+    try:
+        return _json.loads(p.mencoes_municipio or "[]")
+    except (TypeError, ValueError):
+        return []
 
 
 @router.get("/portarias-salvas")
@@ -315,9 +326,12 @@ async def portarias_salvas_por_data(
             "impacto":    impacto_texto,
             "link":       p.url_oficial or "https://www.in.gov.br/leiturajornal",
             "valores":    [],
+            "mencoes":    _mencoes_salvas(p),
         }
 
-    relevantes = [r for r in rows if (r.relevancia or "federal") in ("apui", "amazonas", "federal")]
+    _ordem = {"apui": 0, "amazonas": 1, "federal": 2}
+    relevantes = sorted([r for r in rows if (r.relevancia or "federal") in ("apui", "amazonas", "federal")],
+                        key=lambda r: _ordem[r.relevancia or "federal"])
     informes   = [_row_to_informe(r) for r in relevantes]
 
     return {

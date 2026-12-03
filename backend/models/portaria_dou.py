@@ -60,6 +60,9 @@ class PortariaDOU(Base):
     # ── Deduplicação ─────────────────────────────────────────────────────────
     chave_dedup: Mapped[str] = mapped_column(String(32), unique=True, index=True)
 
+    # Onde a portaria cita Apuí (nome, IBGE 7/6 dígitos, CNPJ do Fundo, CNES): JSON [{forma, trecho}]
+    mencoes_municipio: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     # ── Controle interno ─────────────────────────────────────────────────────
     status: Mapped[str] = mapped_column(
         String(20), default="processado"
