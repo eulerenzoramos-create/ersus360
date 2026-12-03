@@ -160,6 +160,44 @@ async def test_grava_detalhe_completo_sem_duplicar(db_session, municipio):
     assert len((await conta(DocumentoInvestSUS)).scalars().all()) == 1
 
 
+async def test_plano_editado_no_investsus_nao_duplica_metas_nem_naturezas(db_session, municipio):
+    """Caso real (proposta 63000829386202600): ao reeditar o plano, as metas ganham ids novos e as antigas ficavam."""
+    from models.investsus_execucao import AcaoExecucao, FichaExecucao
+    await _criar_proposta(db_session, municipio)
+    await aplicar_detalhes(db_session, municipio.id, CNPJ, [_detalhe()], "teste")
+    p = (await db_session.execute(select(PropostaInvestSUS))).scalar_one()
+    # a meta 252819 foi levada para a Execução financeira: não pode sumir
+    meta = (await db_session.execute(select(AcaoServico).where(AcaoServico.id_externo == "252819"))).scalar_one()
+    ficha = FichaExecucao(municipio_id=municipio.id, proposta_id=p.id)
+    db_session.add(ficha)
+    await db_session.flush()
+    db_session.add(AcaoExecucao(ficha_id=ficha.id, municipio_id=municipio.id, descricao="OCI", acao_servico_id=meta.id))
+    await db_session.commit()
+
+    editado = {**PLANO, "metas": [{"id": 300001, "valor": 718435, "meta": {"descricao": "CAPS - Centro de Atenção Psicossocial ",
+                                                                           "metaPai": {"descricao": "SAÚDE MENTAL"}}}],
+               "naturezas": [{"idNaturezaDespesa": "339039", "valor": 718435}]}
+    c = await aplicar_detalhes(db_session, municipio.id, CNPJ, [_detalhe(planos=[editado])], "teste")
+    assert c["retirados"] == 3
+    acoes = {a.id_externo: a for a in (await db_session.execute(select(AcaoServico))).scalars().all()}
+    assert set(acoes) == {"300001", "252819"}                       # 252820 apagada; 252819 fica por estar na execução
+    assert acoes["252819"].valor == 0 and acoes["252819"].situacao_execucao == "cancelada"
+    assert sum(a.valor for a in acoes.values()) == 718435
+    nats = (await db_session.execute(select(NaturezaDespesa))).scalars().all()
+    assert [(n.codigo, n.valor_previsto) for n in nats] == [("339039", 718435)]
+
+    # leitura incompleta (o plano não veio): nada é apagado
+    c = await aplicar_detalhes(db_session, municipio.id, CNPJ, [_detalhe(planos=[])], "teste")
+    assert c["retirados"] == 0 and len((await db_session.execute(select(AcaoServico))).scalars().all()) == 2
+
+    # plano trocado por outro (id novo no cadastro): o antigo sai
+    cad = {**CADASTRO, "indicacoes": [{**CADASTRO["indicacoes"][0], "idPlanoTrabalho": 120000}]}
+    await aplicar_detalhes(db_session, municipio.id, CNPJ, [_detalhe(cadastro=cad, planos=[{**editado, "id": 120000}])], "teste")
+    planos = (await db_session.execute(select(PlanoTrabalho))).scalars().all()
+    assert sorted(pl.id_externo for pl in planos) == ["110075", "120000"]  # o antigo fica só pela meta da execução
+    assert sum(a.valor for a in (await db_session.execute(select(AcaoServico))).scalars().all()) == 718435
+
+
 async def test_resposta_interna_e_execucao_nao_sao_sobrescritas(db_session, municipio):
     await _criar_proposta(db_session, municipio)
     await aplicar_detalhes(db_session, municipio.id, CNPJ, [_detalhe()], "teste")
