@@ -107,6 +107,30 @@ def ler_zip(conteudo: bytes) -> list[dict]:
     return atos
 
 
+_MAX_PAGINA_SEM_EDICAO = 512 * 1024
+
+
+def _eh_zip(conteudo: bytes) -> bool:
+    return conteudo[:2] == b"PK" and conteudo[2:4] in (bytes([3, 4]), bytes([5, 6]))
+
+
+def _tela_de_login(r: httpx.Response) -> bool:
+    """Sessão perdida: o INLABS devolve a tela de acesso no lugar do arquivo."""
+    try:
+        url = str(r.url)
+    except RuntimeError:  # resposta sem requisição associada (testes)
+        url = ""
+    if "acessar.php" in url or "logar.php" in url:
+        return True
+    inicio = r.content[:20000].lower()
+    return b'name="password"' in inicio or b"name='password'" in inicio
+
+
+def _descrever(r: httpx.Response) -> str:
+    tipo = (r.headers.get("content-type") or "").split(";")[0].strip() or "sem tipo"
+    return f"{tipo}, {len(r.content)} bytes"
+
+
 async def _baixar(c: httpx.AsyncClient, dia: str, secao: str) -> list[dict] | None:
     r = await c.get(URL_DOWNLOAD, params={"p": dia, "dl": f"{dia}-{secao}.zip"},
                     headers={"origem": "736372697074"})
@@ -114,6 +138,14 @@ async def _baixar(c: httpx.AsyncClient, dia: str, secao: str) -> list[dict] | No
         return None  # sem edição desta seção na data
     if r.status_code != 200:
         raise InlabsErro(f"HTTP {r.status_code}")
+    if not _eh_zip(r.content):
+        if _tela_de_login(r):
+            raise InlabsErro("a resposta não é um arquivo ZIP (o INLABS voltou para a tela de login)")
+        # Edição extra só existe em alguns dias. Quando não há, o INLABS responde
+        # 200 com página/arquivo vazio em vez de 404 — isso não é falha de leitura.
+        if secao.endswith("E") and len(r.content) <= _MAX_PAGINA_SEM_EDICAO:
+            return None
+        raise InlabsErro(f"a resposta não é um arquivo ZIP ({_descrever(r)})")
     return await asyncio.to_thread(ler_zip, r.content)
 
 
