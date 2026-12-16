@@ -1077,7 +1077,7 @@ async def oportunidades(db: AsyncSession, mid: int, user, exercicio: int, hoje: 
         fase = fed.fase_de(p.situacao_normalizada.value if p.situacao_normalizada else None)
         if p.conferencia_investsus == "nao_encontrada":
             continue
-        if fase in ("a_cadastrar", "cadastrada"):
+        if fase in ("a_cadastrar", "rascunho", "cadastrada"):
             em_elab.append({"id": p.id, "numero": p.numero_proposta, "objeto": p.objeto, "valor_indicado": valor_da_proposta(p),
                             "situacao": p.situacao_original})
         if p.prazo_vigencia and 0 <= (p.prazo_vigencia - hoje).days <= 30 and fase not in ("cancelada", "rejeitada", "concluida"):

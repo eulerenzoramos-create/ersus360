@@ -77,6 +77,8 @@ def test_reanalise_nao_e_analise():
 
 def test_situacoes_do_ciclo_completo():
     casos = {
+        "Rascunho": ("proposta_elaboracao", "rascunho"),
+        "Proposta em elaboração": ("proposta_elaboracao", "rascunho"),
         "Cadastrada": ("proposta_cadastrada", "cadastrada"),
         "Enviada": ("proposta_enviada", "enviada"),
         "Enviada para análise": ("em_analise", "em_analise"),
@@ -111,7 +113,7 @@ def test_toda_situacao_normalizada_tem_fase():
 
 
 def test_fases_exigidas_pela_determinacao():
-    exigidas = {"cadastrada", "enviada", "em_analise", "em_diligencia", "em_reanalise",
+    exigidas = {"rascunho", "cadastrada", "enviada", "em_analise", "em_diligencia", "em_reanalise",
                 "aprovada", "rejeitada", "empenhada", "paga", "em_execucao", "concluida"}
     assert exigidas <= set(fed.FASES)
     for fase in exigidas:
