@@ -1878,15 +1878,28 @@ async def _salvar_portarias_db(
 
         async with AsyncSessionLocal() as db:
             # ── Salva portarias ───────────────────────────────────────────────
-            inseridos = duplicatas = 0
+            inseridos = duplicatas = completadas = 0
             for p in portarias:
                 chave = p.get("_chave_dedup") or _gerar_chave_dedup(p)
                 # Verifica duplicata
                 ex = await db.execute(
                     select(PortariaDOU).where(PortariaDOU.chave_dedup == chave)
                 )
-                if ex.scalar_one_or_none():
+                existente = ex.scalar_one_or_none()
+                if existente:
                     duplicatas += 1
+                    # Portaria salva antes de o texto integral ser guardado (até 03/12/2026): completa o
+                    # texto agora e, se citar Apuí, avisa uma única vez (na próxima leitura já tem texto).
+                    if not existente.corpo_completo and p.get("_corpo"):
+                        existente.corpo_completo = p["_corpo"]
+                        if p.get("_mencoes"):
+                            existente.mencoes_municipio = _json.dumps(p["_mencoes"], ensure_ascii=False)
+                        if p.get("_relevancia") == "apui" and existente.relevancia != "apui":
+                            existente.relevancia = "apui"
+                            existente.prioridade = p.get("_prioridade") or existente.prioridade
+                            existente.processado_em = agora
+                            novas_apui.append(p)
+                        completadas += 1
                     continue
 
                 impacto = _analisar_impacto(
@@ -1953,8 +1966,8 @@ async def _salvar_portarias_db(
             await db.commit()
 
             logger.info(
-                "[DB] %s — %d inseridas, %d duplicatas ignoradas",
-                data_ref, inseridos, duplicatas
+                "[DB] %s — %d inseridas, %d duplicatas ignoradas (%d com texto integral completado)",
+                data_ref, inseridos, duplicatas, completadas
             )
         if novas_apui:
             await avisar_portarias_apui(novas_apui, data_ref, enviar_email=avisar_por_email)
