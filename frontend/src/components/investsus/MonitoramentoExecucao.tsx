@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { fetchInvestSUS } from "./relay";
 import {
   AlertTriangle, CheckCircle2, Clock, ExternalLink, Eye, History, Info, LayoutDashboard, ListChecks,
   Pencil, RefreshCw, Search, X,
@@ -90,13 +91,10 @@ export async function capturarMonitoramento(cnpj: string, contexto: string, onPr
   for (const ano of anosMonitorados()) {
     onProg(`Lendo o Monitoramento de ${ano} no InvestSUS…`);
     for (let pagina = 1; pagina <= 20; pagina++) {
-      let r: Response;
-      try {
-        r = await fetch(`${_API}/monitoramento/paginado`, {
-          method: "POST", credentials: "include", headers,
-          body: JSON.stringify({ filter: { idSituacaoProposta: SITUACAO_PAGA, ano, cnpj }, pageNumber: pagina, pageSize: 100 }),
-        });
-      } catch { throw new Error("SEM_SESSAO"); }
+      const r = await fetchInvestSUS(`${_API}/monitoramento/paginado`, {
+        method: "POST", headers,
+        body: JSON.stringify({ filter: { idSituacaoProposta: SITUACAO_PAGA, ano, cnpj }, pageNumber: pagina, pageSize: 100 }),
+      });
       if (r.status === 401 || r.status === 403) throw new Error("SEM_SESSAO");
       if (!r.ok) throw new Error(`O InvestSUS respondeu com erro ${r.status}. Tente de novo em alguns minutos.`);
       let d: any;
@@ -108,7 +106,7 @@ export async function capturarMonitoramento(cnpj: string, contexto: string, onPr
     }
     try {
       const q = new URLSearchParams({ idSituacaoProposta: String(SITUACAO_PAGA), ano: String(ano), cnpj });
-      const r = await fetch(`${_API}/geral/monitoramento/tipos-monitoramento/valores?${q}`, { credentials: "include", headers });
+      const r = await fetchInvestSUS(`${_API}/geral/monitoramento/tipos-monitoramento/valores?${q}`, { headers });
       if (r.ok) resumos[String(ano)] = await r.json();
     } catch { /* o resumo do gráfico é opcional */ }
   }
@@ -120,7 +118,7 @@ export async function capturarMonitoramento(cnpj: string, contexto: string, onPr
     while (fila.length) {
       const it = fila.shift();
       try {
-        const r = await fetch(`${_API}/monitoramento/projeto/${it.coProposta}`, { credentials: "include", headers });
+        const r = await fetchInvestSUS(`${_API}/monitoramento/projeto/${it.coProposta}`, { headers });
         if (r.ok) { const t = await r.text(); porCo[String(it.coProposta)] = t ? JSON.parse(t) : {}; }
       } catch { /* sem formulário: fica o que já havia */ }
       feitos++;

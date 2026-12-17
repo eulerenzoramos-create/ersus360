@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import TetosMunicipais from "./InvestSUSTetos";
 import { TetoTresValores, valoresDoCard, ResumoGerencialTetos, SeletorExercicio } from "../components/investsus/TetoFinanceiro";
-import { INVESTSUS_API, cabecalhosInvestSUS, capturarLimites } from "../components/investsus/relay";
+import { INVESTSUS_API, cabecalhosInvestSUS, capturarLimites, fetchInvestSUS } from "../components/investsus/relay";
 import { PlanoSimulacao } from "../components/investsus/PlanoSimulacao";
 import { LimitesInvestSUS, AbaLimites } from "../components/investsus/LimitesInvestSUS";
 import { ExecucaoFinanceira, AlertasExecucao, RelatoriosExecucao, RepassesPlanos, baixar } from "./InvestSUSExecucao";
@@ -2873,7 +2873,9 @@ async function _capturarDetalhes(itens: any[], contexto: string, onProgresso: (m
   const headers = _cabecalhosInvestSUS(contexto);
   const get = async (caminho: string) => {
     try {
-      const r = await fetch(`${_INVESTSUS_API}${caminho}`, { credentials: "include", headers });
+      // tempo esgotado → null: o detalhe que faltar é lido na próxima sincronização (pareceres e
+      // repasses só são acrescentados, e o plano só é podado com a leitura completa)
+      const r = await fetchInvestSUS(`${_INVESTSUS_API}${caminho}`, { headers });
       if (!r.ok) return null;
       return await r.json();
     } catch { return null; }
@@ -2914,15 +2916,10 @@ async function _capturarInvestSUS(cnpj: string, contexto: string, onProgresso: (
   for (const ano of _exerciciosInvestSUS()) {
     for (let pagina = 1; pagina <= 20; pagina++) {
       onProgresso(`Buscando propostas de ${ano} no InvestSUS…`);
-      let resp: Response;
-      try {
-        resp = await fetch(`${_INVESTSUS_API}/propostas/paginado`, {
-          method: "POST", credentials: "include", headers,
-          body: JSON.stringify({ filter: { ano: String(ano), cnpj }, pageNumber: pagina, pageSize: 100 }),
-        });
-      } catch {
-        throw new Error("SEM_SESSAO");
-      }
+      const resp = await fetchInvestSUS(`${_INVESTSUS_API}/propostas/paginado`, {
+        method: "POST", headers,
+        body: JSON.stringify({ filter: { ano: String(ano), cnpj }, pageNumber: pagina, pageSize: 100 }),
+      });
       if (resp.status === 401 || resp.status === 403) throw new Error("SEM_SESSAO");
       if (!resp.ok) throw new Error(`O InvestSUS respondeu com erro ${resp.status}. Tente de novo em alguns minutos.`);
       let dados: any;
