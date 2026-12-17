@@ -1,17 +1,12 @@
 // Leitura do plano de trabalho no InvestSUS pelo navegador logado no gov.br.
 // Só consulta: as mesmas rotas GET que a tela "Cadastro de Proposta" usa. Nada é gravado no portal.
-import { INVESTSUS_API, cabecalhosInvestSUS } from "./relay";
+import { INVESTSUS_API, cabecalhosInvestSUS, fetchInvestSUS } from "./relay";
 
 const CUSTEIO_PAP = 4, CUSTEIO_MAC = 5; // idTipoTeto com limite próprio por programa
 const MAX_PROGRAMAS = 12;
 
 async function consultar(caminho: string, contexto: string, opcoes: RequestInit = {}): Promise<any> {
-  let r: Response;
-  try {
-    r = await fetch(`${INVESTSUS_API}${caminho}`, { ...opcoes, credentials: "include", headers: cabecalhosInvestSUS(contexto) });
-  } catch {
-    throw new Error("SEM_SESSAO");
-  }
+  const r = await fetchInvestSUS(`${INVESTSUS_API}${caminho}`, { ...opcoes, headers: cabecalhosInvestSUS(contexto) });
   if (r.status === 401) throw new Error("SEM_SESSAO");
   if (!r.ok) throw new Error(`erro ${r.status}`);
   try { return await r.json(); } catch { throw new Error("SEM_SESSAO"); }

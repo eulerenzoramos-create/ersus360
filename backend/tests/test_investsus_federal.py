@@ -70,6 +70,17 @@ def test_aguardando_pagamento_nao_e_paga():
     assert fed.fase_de("aguardando_pagamento") == "empenhada"
 
 
+def test_analise_de_pagamento_e_aprovada():
+    # 63000829386202600: "Aprovada para Pagamento" → "Proposta em Análise de Pagamento" não volta a "Em análise"
+    for texto in ("Proposta em Análise de Pagamento", "Liberado Pagamento pelo FNS",
+                  "Proposta aprovada para Pagamento"):
+        assert fed.classificar_situacao(texto) == "aprovada", texto
+    assert fed.valor_aprovado_da_fonte({}, 670027, "Proposta em Análise de Pagamento") == 670027
+    # análise de mérito continua sendo análise
+    assert fed.classificar_situacao("Proposta enviada para Análise Técnica de Mérito") != "aprovada"
+    assert fed.classificar_situacao("Em análise") == "em_analise"
+
+
 def test_reanalise_nao_e_analise():
     assert fed.classificar_situacao("Em Reanálise") == "em_reanalize"
     assert fed.classificar_situacao("Em análise") == "em_analise"

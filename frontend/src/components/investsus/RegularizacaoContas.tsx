@@ -94,13 +94,28 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
     onError: (e: any) => setMsg({ ok: false, texto: e?.response?.data?.detail ?? "Não foi possível ler o painel do FNS agora." }),
   });
 
-  const contas = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return (data?.contas ?? []).filter(c =>
-      (!filtroStatus || (filtroStatus === "_divergencia" ? c.divergencias.length > 0
-        : filtroStatus === "_sem_proposta" ? !c.proposta : c.status_regularizacao === filtroStatus))
-      && (!q || [c.conta_dv, c.numero_emenda, c.numero_proposta, c.proposta?.parlamentar ?? ""].some(x => x.toLowerCase().includes(q))));
-  }, [data, filtroStatus, busca]);
+  // Texto colado do InvestSUS (ex.: "63000829386202600 Numero Proposta"): vale o número longo que ele contém.
+  const numeroBuscado = (busca.match(/\d{10,}/) ?? [""])[0];
+  const termo = (numeroBuscado || busca.trim()).toLowerCase();
+  const casaBusca = (c: Conta) => !termo
+    || [c.conta_dv, c.numero_emenda, c.numero_proposta, c.proposta?.parlamentar ?? ""].some(x => x.toLowerCase().includes(termo));
+  const casaStatus = (c: Conta) => !filtroStatus || (filtroStatus === "_divergencia" ? c.divergencias.length > 0
+    : filtroStatus === "_sem_proposta" ? !c.proposta : c.status_regularizacao === filtroStatus);
+  const contas = useMemo(
+    () => (data?.contas ?? []).filter(c => casaStatus(c) && casaBusca(c)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, filtroStatus, termo]);
+  // contas com o termo buscado que o filtro de situação escondeu
+  const ocultasPeloFiltro = termo && filtroStatus ? (data?.contas ?? []).filter(c => casaBusca(c) && !casaStatus(c)).length : 0;
+
+  // Número de proposta sem conta no painel: diz se a proposta está na base e por que não há conta.
+  const buscaProposta = numeroBuscado && contas.length === 0 && !ocultasPeloFiltro ? numeroBuscado : "";
+  const { data: achadas, isFetching: procurando } = useQuery<{ propostas: Proposta[] }>({
+    queryKey: ["investsus-regularizacao-busca-proposta", buscaProposta],
+    queryFn: () => api.get("/api/investsus/propostas", { params: { busca: buscaProposta, tamanho: 5 } }).then(r => r.data),
+    enabled: !!buscaProposta,
+  });
+  const propostaSemConta = (achadas?.propostas ?? []).find(p => p.numero_proposta === buscaProposta);
 
   if (isLoading) return <div style={{ ...card, color: "#6b7280", fontSize: 13 }}>Carregando contas…</div>;
   if (error) return <div style={{ ...card, color: "#b91c1c", fontSize: 13 }}>Erro ao carregar a regularização de contas.</div>;
@@ -258,7 +273,36 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                     </tr>
                   ))}
                   {contas.length === 0 && (
-                    <tr><td style={{ ...td, textAlign: "center", color: "#6b7280" }} colSpan={9}>Nenhuma conta com esse filtro.</td></tr>
+                    <tr><td style={{ ...td, textAlign: "center", color: "#6b7280" }} colSpan={9}>
+                      {ocultasPeloFiltro > 0 ? (
+                        <span>
+                          Nenhuma conta nesta situação, mas há {ocultasPeloFiltro} conta(s) com esse número em outra situação.{" "}
+                          <a style={{ color: "#1d4ed8", cursor: "pointer", fontWeight: 600 }} onClick={() => setFiltroStatus("")}>Mostrar todas</a>
+                        </span>
+                      ) : buscaProposta && procurando ? "Procurando a proposta no InvestSUS 360…"
+                        : propostaSemConta ? (
+                        <div style={{ textAlign: "left", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "10px 12px", color: "#1e3a5f" }}>
+                          <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}>
+                            <Info size={13} /> A proposta {propostaSemConta.numero_proposta} está no InvestSUS 360, mas ainda não tem conta no painel do FNS.
+                          </div>
+                          <div style={{ fontSize: 11.5, marginTop: 4 }}>
+                            Situação: <b>{propostaSemConta.situacao_original ?? "—"}</b> · pago {fmt(propostaSemConta.valor_pago)}.
+                            {" "}O painel do FNS só lista contas já abertas para receber o repasse: a conta aparece aqui quando o FNS
+                            abrir a conta e o banco atualizar o painel (semanal).
+                          </div>
+                          {onAbrirProposta && (
+                            <a style={{ color: "#1d4ed8", cursor: "pointer", fontWeight: 600, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 3, marginTop: 6 }}
+                              onClick={() => onAbrirProposta({ id: propostaSemConta.id })}>
+                              <Link2 size={11} /> Abrir a proposta
+                            </a>
+                          )}
+                        </div>
+                      ) : buscaProposta ? (
+                        <span style={{ color: "#b45309" }}>
+                          O número {buscaProposta} não está no painel do FNS nem na base do InvestSUS 360. Sincronize as propostas na aba Propostas.
+                        </span>
+                      ) : "Nenhuma conta com esse filtro."}
+                    </td></tr>
                   )}
                 </tbody>
               </table>

@@ -198,6 +198,9 @@ _REGRAS_SITUACAO: list[tuple[str, str]] = [
     (r"monitoramento.*preenchid", "monitoramento_preenchido"),
     (r"monitoramento", "monitoramento_pendente"),
     (r"execucao", "em_execucao"),
+    # "Proposta em Análise de Pagamento" (descrição externa: "Liberado Pagamento pelo FNS") vem depois de
+    # "Aprovada para Pagamento": é proposta aprovada aguardando o FNS pagar, não análise de mérito.
+    (r"analise de pagamento|liberad[oa] (o )?pagamento", "aprovada"),
     (r"aguardando (o )?pagamento|pagamento pendente|a pagar", "aguardando_pagamento"),
     (r"parcialmente pag", "parcialmente_paga"),
     (r"\bpag[ao]s?\b|totalmente pag|pagamento (efetuado|realizado)", "totalmente_paga"),
