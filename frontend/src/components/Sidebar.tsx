@@ -22,7 +22,7 @@ import {
   Heart, ShieldAlert, ChevronDown, ChevronRight, X, Menu,
 } from "lucide-react";
 import {
-  NAV_ITEMS, CATEGORIES, normalizeText, itemAllowed, scoreItem,
+  NAV_ITEMS, CATEGORIES, normalizeText, itemAllowed, itemVisivel, scoreItem,
   type NavItem, type Category,
 } from "../lib/navItems";
 import { paginaDisponivel } from "../lib/municipio";
@@ -87,12 +87,12 @@ const MAX_FAV_SHOW = 6;
 
 // Ícone e rótulo curto de cada grupo (o nome completo segue no breadcrumb e no title)
 const CAT_META: Record<string, { label: string; icon: React.ElementType }> = {
-  "Financiamento":                     { label: "Financiamento",             icon: DollarSign },
-  "Gestão e Qualidade":                { label: "Gestão e Qualidade",        icon: ClipboardCheck },
-  "Atenção Primária e ACS":            { label: "Atenção Primária e ACS",    icon: Users },
-  "Vigilância em Saúde":               { label: "Vigilância em Saúde",       icon: Activity },
-  "Atenção Especializada e Regulação": { label: "Atenção Especializada",     icon: Stethoscope },
-  "Sistemas e Integrações":            { label: "Sistemas e Integrações",    icon: Plug },
+  "Gestão":          { label: "Gestão",          icon: Landmark },
+  "Academia":        { label: "Academia",        icon: School },
+  "Diagnóstico":     { label: "Diagnóstico",     icon: Search },
+  "Inteligência":    { label: "Inteligência",    icon: Brain },
+  "Planos de Ação":  { label: "Planos de Ação",  icon: ClipboardList },
+  "Administração":   { label: "Administração",   icon: UserCog },
 };
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ export function Sidebar({ perfil }: SidebarProps) {
   const ibgeSessao = auth.municipio_ibge ?? "";
   const allowed = useMemo(
     () => NAV_ITEMS
-      .filter(item => itemAllowed(item, perfil) && paginaDisponivel(item.route, ibgeSessao))
+      .filter(item => itemVisivel(item) && itemAllowed(item, perfil) && paginaDisponivel(item.route, ibgeSessao))
       .sort((a, b) => a.order - b.order),
     [perfil, ibgeSessao]
   );

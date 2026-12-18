@@ -39,7 +39,7 @@ PORTARIAS = [
         "acao_det": "eSF, eAP, eMulti, ACS, ACE, per capita, indicadores",
         "objeto": "Novo modelo de financiamento da APS — Portaria de Consolidação",
         "tipo": "Custeio", "link": "https://www.in.gov.br/en/web/dou/-/portaria-gm/ms-n-3.493-de-10-de-abril-de-2024",
-        "fonte": "Diário Oficial da União — DOU", "obs": "Revoga PREVINE Brasil (Port. GM/MS 2.979/2019)",
+        "fonte": "Diário Oficial da União — DOU", "obs": "Revoga o modelo de pagamento por desempenho da Port. GM/MS 2.979/2019",
         "permitidas": "Custeio de ações e serviços de APS conforme anexos I–VI",
         "nao_permitidas": "Investimento, obras, equipamentos sem previsão no Plano de Saúde",
     },

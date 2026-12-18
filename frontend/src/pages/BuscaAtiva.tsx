@@ -2,7 +2,7 @@ import { Link } from "react-router-dom"
 import { Search } from "lucide-react"
 import PainelFonteAberta from "../components/PainelFonteAberta"
 
-// Até 21/10/2026 esta tela listava os 7 indicadores do Previne Brasil (extinto) com metas fixas, um aviso
+// Até 21/10/2026 esta tela listava os 7 indicadores do modelo anterior de pagamento por desempenho (extinto) com metas fixas, um aviso
 // escrito à mão ("678 mulheres sem exame preventivo — 43% vs meta 60%") e "0/0 realizados" quando a rota
 // (inexistente) não respondia. Lista nominal para busca ativa depende do e-SUS PEC do município.
 export default function BuscaAtiva() {

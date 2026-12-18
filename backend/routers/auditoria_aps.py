@@ -75,7 +75,7 @@ SISTEMAS_BASE = [
         "id": "egestor", "sigla": "e-Gestor", "nome": "e-Gestor APS — Financiamento e Qualidade",
         "cor": "#1351b4",
         "detalhes": [
-            {"label": "Indicadores Previne Brasil",        "ok": True},
+            {"label": "Indicadores do Componente Qualidade",        "ok": True},
             {"label": "Componente Qualidade",              "ok": True},
             {"label": "Vinculo e Acompanhamento",          "ok": True},
             {"label": "Score ERSUS 360",                   "ok": True},
@@ -145,7 +145,7 @@ REGRAS_BASE = [
     {"id":3,"nome":"Taxa de Rejeicao SIAPS","sistema":"SIAPS","descricao":"Monitora % de fichas rejeitadas por competencia. Alerta quando supera 5%.","ativa":True,"frequencia":"Por lote enviado"},
     {"id":4,"nome":"Conformidade RNDS — Certificado mTLS","sistema":"RNDS","descricao":"Verifica se o certificado digital RNDS esta valido e a integracao respondendo.","ativa":True,"frequencia":"Diaria — 08:00"},
     {"id":5,"nome":"CNS Valido por Microarea","sistema":"CADSUS","descricao":"Verifica % de cidadaos com CNS preenchido e valido por microarea.","ativa":True,"frequencia":"Mensal — 1o dia"},
-    {"id":6,"nome":"Score e-Gestor x Previne Brasil","sistema":"e-Gestor","descricao":"Compara indicadores do e-Gestor com metas estabelecidas e projeta tendencia para o quadrimestre.","ativa":True,"frequencia":"Mensal — apos competencia"},
+    {"id":6,"nome":"Score e-Gestor x Componente Qualidade","sistema":"e-Gestor","descricao":"Compara indicadores do e-Gestor com metas estabelecidas e projeta tendencia para o quadrimestre.","ativa":True,"frequencia":"Mensal — apos competencia"},
     {"id":7,"nome":"Auditoria Completa Mensal","sistema":"Todos","descricao":"Executa varredura completa em todos os sistemas. Gera relatorio consolidado de conformidade.","ativa":True,"frequencia":"Mensal — 5o dia util"},
     {"id":8,"nome":"Divergencia SCNES x PEC","sistema":"SCNES/CNES","descricao":"Cruza profissionais ativos no SCNES com os cadastrados no eSUS PEC. Alerta divergencias.","ativa":False,"frequencia":"Semanal — Quarta"},
 ]

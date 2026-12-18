@@ -174,7 +174,7 @@ export default function AuditoriaAutomatica() {
               )}
             </div>
             <div style={{ fontSize: 12, color: "rgba(255,255,255,.7)" }}>
-              Verificações automáticas: SIAPS, SCNES, CADSUS, Previne Brasil, RNDS · {config?.expressao_cron ?? "0 0 1 * *"} (cron)
+              Verificações automáticas: SIAPS, SCNES, CADSUS, Componente Qualidade APS, RNDS · {config?.expressao_cron ?? "0 0 1 * *"} (cron)
             </div>
           </div>
           <div style={{ display: "flex", gap: 10 }}>
@@ -253,7 +253,7 @@ export default function AuditoriaAutomatica() {
                 { m: "SIAPS", desc: "Taxa de transmissão de lotes — rejeitados > 10%", cor: "#d97706" },
                 { m: "SCNES", desc: "Conformidade cadastral por equipe ESF — pendências críticas", cor: "#059669" },
                 { m: "CADSUS", desc: "Qualidade cadastral por microárea — CNS inválidos, unicidade", cor: "#0369a1" },
-                { m: "Previne Brasil", desc: "Indicadores abaixo de 70% da meta — aviso automático", cor: "#1351b4" },
+                { m: "Componente Qualidade APS", desc: "Indicadores abaixo de 70% da meta — aviso automático", cor: "#1351b4" },
                 { m: "RNDS / FHIR", desc: "Endpoints com erro > 5% nas últimas 24h", cor: "#4f46e5" },
                 { m: "Financeiro", desc: "Execução orçamentária < 80% no mês corrente", cor: "#15803d" },
                 { m: "Score de Risco", desc: "Equipes com piora > 10 pontos no score composto", cor: "#b91c1c" },

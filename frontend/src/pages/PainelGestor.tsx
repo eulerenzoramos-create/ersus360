@@ -17,7 +17,7 @@ const BLUE2  = "#005a9e";
 
 // ── Módulos / Serviços — principais acessos ainda disponíveis no menu ─────────
 const MODULOS = [
-  { label: "Componente Qualidade",    desc: "15 indicadores — Portaria 3.493/2024",     Icon: Target,        path: "/previne",            cor: BLUE },
+  { label: "Componente Qualidade",    desc: "15 indicadores — Portaria 3.493/2024",     Icon: Target,        path: "/componente-qualidade-aps",            cor: BLUE },
   { label: "Controle Financeiro FNS", desc: "Controle de repasses e execução",          Icon: DollarSign,    path: "/repasses-aps-apui",  cor: BLUE },
   { label: "Portarias FNS",           desc: "Portarias ministeriais de transferências", Icon: FileText,      path: "/portarias",          cor: BLUE },
   { label: "Painel do ACS",           desc: "Cadastros, visitas e calendário",          Icon: Activity,      path: "/acs/painel",         cor: BLUE },

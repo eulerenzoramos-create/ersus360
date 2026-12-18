@@ -93,7 +93,7 @@ export default function ParametrosMS() {
     <div>
       {/* Aviso extinção Novo Financiamento APS */}
       <div style={{ background:"#fef2f2", border:"1px solid #fca5a5", borderLeft:"4px solid #dc2626", borderRadius:8, padding:"10px 16px", marginBottom:16, fontSize:12, color:"#7f1d1d" }}>
-        <strong>⚠️ PREVINE BRASIL EXTINTO:</strong> {pData.aviso_previne_brasil}
+        <strong>⚠️ MODELO ANTERIOR EXTINTO:</strong> {pData.aviso_previne_brasil}
       </div>
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))", gap:12, marginBottom:20 }}>

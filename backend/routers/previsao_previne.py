@@ -9,7 +9,7 @@ _TS = lambda: datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"); _ANO = lambda: d
 async def dashboard(ano: int = Query(0)):
     if not ano: ano = _ANO()
     previne = await resumo_indicadores_aps(ano)
-    return {"situacao_dado": previne.get("situacao_dado"), "ano": ano, "indicadores": previne, "nota": "Previsão de desempenho baseada em indicadores Previne Brasil (e-Gestor APS).", "fonte": "e-Gestor APS — dados abertos", "verificado_em": _TS()}
+    return {"situacao_dado": previne.get("situacao_dado"), "ano": ano, "indicadores": previne, "nota": "Previsão de desempenho baseada nos indicadores do e-Gestor APS.", "fonte": "e-Gestor APS — dados abertos", "verificado_em": _TS()}
 @router.get("/indicadores")
 async def indicadores(ano: int = Query(0)): return await dashboard(ano=ano)
 @router.get("/projecao")

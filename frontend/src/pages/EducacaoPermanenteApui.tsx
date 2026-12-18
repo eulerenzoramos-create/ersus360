@@ -85,7 +85,7 @@ export default function EducacaoPermanenteApui() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <KPI label="Tele-consultoria/mês (meta: 100)"          value={`${dashRaw.telessaude_teleconsultoria_mes}/mês`}    color={CRIT} sub="TELESSAÚDE-AM gratuito · +webinários quinzenais" />
               <KPI label="Acolhimento treinado (meta: 100%)"         value={`${dashRaw.acolhimento_treinado_pct}%`}             color={CRIT} sub="PNH: -40% encaminhamentos + -28% tempo espera" />
-              <KPI label="ACS capacitados SISAB (meta: 100%)"        value={`${dashRaw.acs_capacitado_sisab_pct}%`}             color={CRIT} sub={`${dashRaw.acs_total} ACS total · SISAB: base do PREVINE Brasil`} />
+              <KPI label="ACS capacitados SISAB (meta: 100%)"        value={`${dashRaw.acs_capacitado_sisab_pct}%`}             color={CRIT} sub={`${dashRaw.acs_total} ACS total · SISAB: base do financiamento da APS`} />
               <KPI label="Verba EPS planejada 2025"                  value={`R$ ${(dashRaw.verba_eps_planejada_2025||0).toLocaleString()}`} color={CRIT} sub={`meta R$ ${(dashRaw.meta_verba_eps||0).toLocaleString()} = R$ 296/profissional/ano`} />
             </div>
             <div className="grid md:grid-cols-2 gap-4">
@@ -113,7 +113,7 @@ export default function EducacaoPermanenteApui() {
               <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-900 flex flex-col gap-2 justify-center">
                 <p><b>29,6% dos profissionais capacitados</b> (meta 100%). Horas de EP: 4,2h/profissional/ano (meta 40h). Plano EPS Municipal: zero. PNEPS 2004 obrigatório. COSEMS-AM apoia elaboração. Verba EPS: R$ 0 planejada (meta R$ 84.000 = R$ 296/profissional). UNA-SUS: 28 matriculados de 284 (meta 80%).</p>
                 <p><b>TELESSAÚDE-AM: 18 consultoria/mês</b> (meta 100). Webinários quinzenais gratuitos: 84 participantes 2025. 1 webinário quinzenal = 24h tele-educação/ano. UNA-SUS: 60 cursos gratuitos, 40h/profissional/ano. Acolhimento treinado: 28,4% (meta 100%) — PNH: -40% encaminhamentos. Custo: R$ 0.</p>
-                <p><b>Zero médico residente em Apuí</b>. Residência MFC: R$ 84.000/ano (UFAM + SES-AM). Internato rural: 2 estagiários 2025 — formalizar permanência pós-formatura. ACS capacitados SISAB: 42,4% (meta 100%). SISAB: base do PREVINE Brasil — ACS não capacitado = dado errado = menos recurso.</p>
+                <p><b>Zero médico residente em Apuí</b>. Residência MFC: R$ 84.000/ano (UFAM + SES-AM). Internato rural: 2 estagiários 2025 — formalizar permanência pós-formatura. ACS capacitados SISAB: 42,4% (meta 100%). SISAB: base do financiamento da APS — ACS não capacitado = dado errado = menos recurso.</p>
               </div>
             </div>
           </div>

@@ -150,7 +150,8 @@ const Transporte = lazy(() => import("./pages/Transporte"));
 const Regulacao = lazy(() => import("./pages/Regulacao"));
 const Emendas = lazy(() => import("./pages/Emendas"));
 const InvestSUS = lazy(() => import("./pages/InvestSUS"));
-const PrevineBrasil = lazy(() => import("./pages/PrevineBrasil"));
+const ComponenteQualidadeAps = lazy(() => import("./pages/ComponenteQualidadeAps"));
+const Academia = lazy(() => import("./pages/Academia"));
 const Auditoria = lazy(() => import("./pages/Auditoria"));
 const CadastrosMestres = lazy(() => import("./pages/CadastrosMestres"));
 const RH = lazy(() => import("./pages/RH"));
@@ -734,7 +735,7 @@ function Layout({ children, sessao, onLogout }: {
           </div>
           <div>
             <div style={{color:"#fff",fontSize:16,fontWeight:800,lineHeight:1,letterSpacing:"-0.02em"}}>ERSUS 360</div>
-            <div style={{color:"#94a3b8",fontSize:9.5,letterSpacing:"0.04em",textTransform:"uppercase" as const}}>Sistema de Gestão em Saúde</div>
+            <div style={{color:"#94a3b8",fontSize:9.5,letterSpacing:"0.04em",textTransform:"uppercase" as const}}>Inteligência em Saúde Pública</div>
           </div>
         </div>
 
@@ -932,7 +933,7 @@ function Layout({ children, sessao, onLogout }: {
                 <QuickCard to="/indicadores-aps" label="Indicadores APS" Icon={BarChart2} cor="#1d4ed8"/>
                 <QuickCard to="/siaps"      label="e-Gestor"    Icon={Globe}       cor="#a78bfa"/>
                 {podeFin && <QuickCard to="/caf"        label="CAF"         Icon={TrendingUp}  cor="#fb923c"/>}
-                <QuickCard to="/previne"    label="Qualidade"   Icon={Target}      cor="#38bdf8"/>
+                <QuickCard to="/componente-qualidade-aps" label="Qualidade"   Icon={Target}      cor="#38bdf8"/>
                 <QuickCard to="/parametros-ms" label="Parâm. MS" Icon={BookOpen}  cor="#f472b6"/>
               </div>
             </div>
@@ -968,11 +969,11 @@ function Layout({ children, sessao, onLogout }: {
             <L1 to="/aps"                    label="Painel APS"                 Icon={Stethoscope}/>
 
             <Acc1 label="Cofinanciamento APS (P. 3.493)">
-              <L2 to="/previne"            label="Consolidado C/B/M"   Icon={PieChart}/>
-              <L2 to="/previne/grupoC"     label="Grupo C — eSF/eAP"  Icon={Users}/>
-              <L2 to="/previne/grupoB"     label="Grupo B — eSB"      Icon={Stethoscope}/>
-              <L2 to="/previne/grupoM"     label="Grupo M — eMulti"   Icon={Activity}/>
-              <L2 to="/previne/ribeirinha" label="eRibeirinha"         Icon={Ship}/>
+              <L2 to="/componente-qualidade-aps"            label="Consolidado C/B/M"   Icon={PieChart}/>
+              <L2 to="/componente-qualidade-aps#grupoC"     label="Grupo C — eSF/eAP"  Icon={Users}/>
+              <L2 to="/componente-qualidade-aps#grupoB"     label="Grupo B — eSB"      Icon={Stethoscope}/>
+              <L2 to="/componente-qualidade-aps#grupoM"     label="Grupo M — eMulti"   Icon={Activity}/>
+              <L2 to="/componente-qualidade-aps#ribeirinha" label="eRibeirinha"         Icon={Ship}/>
               <L2 to="/sprint-otimo"       label="Sprint ÓTIMO"        Icon={Star}/>
             </Acc1>
 
@@ -1254,8 +1255,12 @@ export default function App() {
             {/* Saúde Brasil 360 */}
             <Route path="/sb360/*"                   element={<APS/>}/>
             {/* Componente Qualidade — Novo Financiamento APS (Portaria 3.493/2024) */}
-            <Route path="/previne"                   element={<PrevineBrasil/>}/>
-            <Route path="/previne/*"                 element={<PrevineBrasil/>}/>
+            <Route path="/componente-qualidade-aps"  element={<ComponenteQualidadeAps/>}/>
+            {/* endereços antigos continuam funcionando: redirecionam para o nome novo */}
+            <Route path="/previne"                   element={<Navigate to="/componente-qualidade-aps" replace/>}/>
+            <Route path="/previne/*"                 element={<Navigate to="/componente-qualidade-aps" replace/>}/>
+            {/* Academia ERSUS360 — módulo em construção */}
+            <Route path="/academia"                  element={<Academia/>}/>
             <Route path="/sprint-otimo"              element={<SprintOtimo/>}/>
             <Route path="/analise-municipio"         element={<AnaliseBrasil360/>}/>
             <Route path="/analise-municipio-legado"  element={<AnaliseMunicipio/>}/>

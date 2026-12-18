@@ -150,7 +150,7 @@ export default function AtencaoPrimariaApui() {
         {aba === "ind_aps" && Array.isArray(indAps) && (
           <div className="space-y-4">
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-              <h3 className="font-semibold text-slate-700 mb-4">Indicadores PMAQ / PREVINE BRASIL (%)</h3>
+              <h3 className="font-semibold text-slate-700 mb-4">Indicadores PMAQ / modelo anterior de desempenho (%)</h3>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={indAps as any[]} layout="vertical" margin={{ left: 10, right: 80 }}>
                   <XAxis type="number" tick={{ fontSize: 11 }} unit="%" domain={[0, 100]} />
