@@ -6,7 +6,8 @@ import PageNavBar from "./components/PageNavBar";
 import ModuloSubabas from "./components/ModuloSubabas";
 import { ListaMunicipios } from "./components/SeletorMunicipio";
 import AdminGeral from "./pages/AdminGeral";
-import { lerSessao, limparSessao, sairDoSuporte, SessaoUsuario } from "./lib/sessao";
+import { atualizarModulosLicenciados, lerSessao, lerToken, limparSessao, sairDoSuporte, SessaoUsuario, API_BASE } from "./lib/sessao";
+import { moduloDaPagina, moduloLiberado } from "./lib/navItems";
 import { IBGE_TREINAMENTO, paginaDisponivel } from "./lib/municipio";
 
 // ── Error Boundary global — evita tela branca em crashes de componentes ───────
@@ -106,10 +107,11 @@ export interface AuthUser {
   municipio_uf: string;
   perfis_assessoria: boolean;  // pode trocar de município (troca auditada)
   administrador_geral: boolean;
+  modulos_licenciados: string[] | null;  // ERSUS360 2.0 — null = todos os módulos liberados
 }
 export const AuthContext = createContext<AuthUser>({
   nome: "", perfil: "", municipio_ibge: "", municipio: "", municipio_uuid: "", municipio_uf: "",
-  perfis_assessoria: false, administrador_geral: false,
+  perfis_assessoria: false, administrador_geral: false, modulos_licenciados: null,
 });
 export const useAuth = () => useContext(AuthContext);
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -660,6 +662,20 @@ const CARGO_LABEL: Record<string,string> = {
 // Para outros municípios só abrem as telas já verificadas como multi-município.
 function GuardaPaginaMunicipio({ ibge, children }: { ibge: string; children: React.ReactNode }) {
   const { pathname } = useLocation();
+  const auth = useAuth();
+  // ERSUS360 2.0: módulo não contratado pelo município (a API também bloqueia)
+  const modulo = moduloDaPagina(pathname);
+  if (modulo && !moduloLiberado(modulo, auth.modulos_licenciados, auth.administrador_geral)) {
+    return (
+      <div role="status" style={{maxWidth:560,margin:"64px auto",padding:24,textAlign:"center",color:"#334155"}}>
+        <div style={{fontSize:18,fontWeight:800,color:"#0f172a",marginBottom:8}}>Módulo {modulo} não contratado</div>
+        <div style={{fontSize:14,lineHeight:1.5}}>
+          O seu município não tem este módulo liberado no momento. Para contratar ou reativar,
+          fale com a administração do ERSUS360.
+        </div>
+      </div>
+    );
+  }
   if (paginaDisponivel(pathname, ibge)) return <>{children}</>;
   return (
     <div role="status" style={{maxWidth:560,margin:"64px auto",padding:24,textAlign:"center",color:"#334155"}}>
@@ -703,6 +719,7 @@ function Layout({ children, sessao, onLogout }: {
       municipio_uf: sessao.municipio_uf ?? "",
       perfis_assessoria: perfisAssessoria,
       administrador_geral: sessao.administrador_geral,
+      modulos_licenciados: sessao.modulos_licenciados ?? null,
     }}>
     <div style={{display:"flex",flexDirection:"column",height:"100vh",fontFamily:"system-ui,-apple-system,sans-serif"}}>
 
@@ -1218,6 +1235,25 @@ export default function App() {
   });
 
   const handleLogin = (nova: SessaoUsuario) => setSessao(nova);
+
+  // ERSUS360 2.0: a licença de módulos pode mudar sem novo login — relê ao abrir o sistema
+  const municipioSessao = sessao?.municipio_id ?? null;
+  useEffect(() => {
+    if (!municipioSessao || !lerToken()) return;
+    let ativo = true;
+    fetch(`${API_BASE}/api/auth/me`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(u => {
+        if (!ativo || !u) return;
+        const novos: string[] | null = u.modulos_licenciados ?? null;
+        setSessao(atual => {
+          if (!atual || JSON.stringify(atual.modulos_licenciados ?? null) === JSON.stringify(novos)) return atual;
+          return atualizarModulosLicenciados(novos) ?? atual;
+        });
+      })
+      .catch(() => {});
+    return () => { ativo = false; };
+  }, [municipioSessao]);
 
   const handleLogout = () => {
     limparSessao();

@@ -21,6 +21,8 @@ export interface SessaoUsuario {
   administrador_geral: boolean;
   perfis_assessoria: boolean;   // true = pode trocar de município
   modulos: string[];
+  // ERSUS360 2.0 — módulos contratados pelo município (null/ausente = todos liberados)
+  modulos_licenciados?: string[] | null;
 }
 
 const K_TOKEN = "ersus_token";
@@ -49,6 +51,15 @@ export function lerSessao(): SessaoUsuario | null {
   } catch {
     return null;
   }
+}
+
+/** Atualiza só os módulos licenciados da sessão salva (a licença pode mudar sem novo login). */
+export function atualizarModulosLicenciados(modulos: string[] | null): SessaoUsuario | null {
+  const s = lerSessao();
+  if (!s) return null;
+  const novo = { ...s, modulos_licenciados: modulos };
+  localStorage.setItem(K_SESSAO, JSON.stringify(novo));
+  return novo;
 }
 
 export function lerToken(): string | null {

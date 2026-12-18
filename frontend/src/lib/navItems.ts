@@ -382,6 +382,37 @@ export const MODULOS = [
   "Administração",
 ] as const;
 
+/** Chave de licenciamento de cada módulo (igual a backend/tenancy/modulos.py) */
+export const MODULO_CHAVE: Record<string, string> = {
+  "Gestão": "gestao",
+  "Academia": "academia",
+  "Diagnóstico": "diagnostico",
+  "Inteligência": "inteligencia",
+  "Planos de Ação": "planos_acao",
+  "Administração": "administracao",
+};
+
+/**
+ * Módulo contratado pelo município da sessão.
+ * licenciados null/undefined = sem licenciamento configurado = tudo liberado.
+ * Administração e o administrador-geral nunca são bloqueados.
+ */
+export function moduloLiberado(category: string, licenciados: string[] | null | undefined,
+                               administradorGeral = false): boolean {
+  if (administradorGeral || licenciados == null) return true;
+  const chave = MODULO_CHAVE[category];
+  if (!chave || chave === "administracao") return true;
+  return licenciados.includes(chave);
+}
+
+/** Módulo (category) da tela, pelo cadastro do menu; null se a tela não está no menu */
+export function moduloDaPagina(pathname: string): string | null {
+  const item = NAV_ITEMS
+    .filter(i => pathname === i.route || (i.route !== "/" && pathname.startsWith(i.route + "/")))
+    .sort((a, b) => b.route.length - a.route.length)[0];
+  return item ? item.category : null;
+}
+
 /** Mantido com o nome antigo: o menu agrupa os itens por módulo */
 export const CATEGORIES = MODULOS;
 

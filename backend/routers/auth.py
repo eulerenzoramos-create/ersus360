@@ -119,6 +119,9 @@ class UserOut(BaseModel):
     perfis_assessoria: bool = False
     municipios_autorizados: list[int] = []
     modulos: list[str] = []
+    # Licenciamento ERSUS360 2.0: None = todos os módulos liberados (padrão);
+    # lista = só esses módulos (ver tenancy/modulos.py)
+    modulos_licenciados: list[str] | None = None
 
 
 def _verify(plain: str, hashed: str | None) -> bool:
@@ -251,6 +254,8 @@ async def resolver_sessao(username: str, mid: int | None, db: AsyncSession) -> U
         raise AcessoNegado("Acesso negado a este município", "MUNICIPIO_NAO_AUTORIZADO")
 
     mun = por_id.get(mid) if mid is not None else None
+    from tenancy.modulos import modulos_liberados
+    licenciados = await modulos_liberados(db, mun.id) if mun else None
     return UserOut(
         username=user["username"],
         nome=user["nome"],
@@ -269,6 +274,7 @@ async def resolver_sessao(username: str, mid: int | None, db: AsyncSession) -> U
         perfis_assessoria=global_ or len(autorizados) > 1,
         municipios_autorizados=[m.id for m in autorizados] if not global_ else [],
         modulos=_modulos(user["role"], mun),
+        modulos_licenciados=licenciados,
     )
 
 

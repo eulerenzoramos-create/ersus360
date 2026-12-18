@@ -316,6 +316,80 @@ async def alterar_situacao(
     return _mun_dict(m)
 
 
+# ── Licenciamento por módulo (ERSUS360 2.0) ──────────────────────────────────
+
+class ModuloLicencaIn(BaseModel):
+    modulo: str
+    ativo: bool = True
+    inicio: Optional[date] = None
+    fim: Optional[date] = None
+
+
+class LicencaIn(BaseModel):
+    # liberar_todos=True apaga a configuração e volta ao padrão (todos os módulos liberados)
+    liberar_todos: bool = False
+    modulos: list[ModuloLicencaIn] = []
+
+
+async def _licenca_dict(db: AsyncSession, m: Municipio) -> dict:
+    from models.licenca import MunicipioModulo
+    from tenancy.modulos import MODULOS, SEMPRE_LIBERADOS, modulos_liberados
+    linhas = {l.modulo: l for l in (await db.execute(
+        select(MunicipioModulo).where(MunicipioModulo.municipio_id == m.id)
+    )).scalars().all()}
+    liberados = await modulos_liberados(db, m.id)
+    return {
+        "configurado": liberados is not None,
+        "modulos": [
+            {
+                "modulo": chave, "nome": nome,
+                "sempre_liberado": chave in SEMPRE_LIBERADOS,
+                "ativo": (chave in liberados) if liberados is not None else True,
+                "contratado": bool(linhas[chave].ativo) if chave in linhas else None,
+                "inicio": linhas[chave].inicio if chave in linhas else None,
+                "fim": linhas[chave].fim if chave in linhas else None,
+            }
+            for chave, nome in MODULOS.items()
+        ],
+    }
+
+
+@router.get("/municipios/{uuid}/modulos")
+async def obter_modulos(uuid: str, db: AsyncSession = Depends(get_db), _: UserOut = AdminDep):
+    """Módulos contratados pelo município. Sem configuração = todos liberados."""
+    return await _licenca_dict(db, await _municipio(db, uuid))
+
+
+@router.put("/municipios/{uuid}/modulos")
+async def definir_modulos(
+    uuid: str, body: LicencaIn, request: Request,
+    db: AsyncSession = Depends(get_db), admin: UserOut = AdminDep,
+):
+    """Define os módulos do município. Nenhum dado é apagado ao desativar um módulo:
+    as rotas dele apenas passam a responder 403 para os usuários do município."""
+    from sqlalchemy import delete
+    from models.licenca import MunicipioModulo
+    from tenancy.modulos import MODULOS
+    m = await _municipio(db, uuid)
+    invalidos = sorted({x.modulo for x in body.modulos} - set(MODULOS))
+    if invalidos:
+        raise HTTPException(422, f"Módulo desconhecido: {', '.join(invalidos)}")
+    for x in body.modulos:
+        if x.inicio and x.fim and x.fim < x.inicio:
+            raise HTTPException(422, f"{x.modulo}: o fim não pode ser antes do início")
+    await db.execute(delete(MunicipioModulo).where(MunicipioModulo.municipio_id == m.id))
+    if not body.liberar_todos:
+        for x in body.modulos:
+            db.add(MunicipioModulo(municipio_id=m.id, modulo=x.modulo, ativo=x.ativo, inicio=x.inicio,
+                                   fim=x.fim, atualizado_por=admin.username, atualizado_em=datetime.utcnow()))
+    await db.commit()
+    resumo = ("todos liberados" if body.liberar_todos else
+              ", ".join(f"{x.modulo}={'sim' if x.ativo else 'não'}" for x in body.modulos) or "nenhum")
+    await registrar_auditoria(db, "MUNICIPIO_MODULOS", usuario=admin, municipio_id=m.id, ip=ip_de(request),
+                              tabela="municipio_modulo", registro_id=m.id, detalhe=resumo)
+    return await _licenca_dict(db, m)
+
+
 # ── Usuários e autorizações ───────────────────────────────────────────────────
 
 @router.get("/usuarios")
