@@ -20,6 +20,10 @@ type Conta = {
   numero_proposta: string; link_consulta_fns: string; historico: { em: string; de: string | null; para: string }[] | null;
   proposta: Proposta | null; divergencias: string[]; atualizado_em: string | null;
 };
+type PagaSemConta = {
+  id: number; numero_proposta: string; exercicio: number | null; modalidade: string | null; valor_pago: number;
+  valor_aprovado?: number | null; situacao_original?: string | null;
+};
 type Resposta = {
   fonte: string; url_painel: string;
   resumo: {
@@ -27,7 +31,7 @@ type Resposta = {
     vinculadas: number; sem_proposta: number; com_divergencia: number; por_status: Record<string, number>;
   };
   contas: Conta[]; contas_fora_do_painel: Conta[];
-  propostas_pagas_sem_conta_no_painel: { id: number; numero_proposta: string; exercicio: number | null; modalidade: string | null; valor_pago: number }[];
+  propostas_pagas_sem_conta_no_painel: PagaSemConta[];
   ultima_coleta: { coletado_em: string; origem: string; usuario: string | null; atualizacao_bb: string | null; atualizacao_cef: string | null } | null;
   ultima_falha: { coletado_em: string; erro: string } | null;
 };
@@ -105,11 +109,19 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
     () => (data?.contas ?? []).filter(c => casaStatus(c) && casaBusca(c)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, filtroStatus, termo]);
+  // Propostas pagas cuja conta não está no painel: entram na tabela como linhas próprias (filtro "Pagas sem conta no painel").
+  const FORA = "_paga_sem_conta";
+  const pagasFora = useMemo(
+    () => (filtroStatus && filtroStatus !== FORA ? [] : (data?.propostas_pagas_sem_conta_no_painel ?? [])
+      .filter(p => !termo || p.numero_proposta.toLowerCase().includes(termo))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, filtroStatus, termo]);
+  const contasVisiveis = filtroStatus === FORA ? [] : contas;
   // contas com o termo buscado que o filtro de situação escondeu
   const ocultasPeloFiltro = termo && filtroStatus ? (data?.contas ?? []).filter(c => casaBusca(c) && !casaStatus(c)).length : 0;
 
   // Número de proposta sem conta no painel: diz se a proposta está na base e por que não há conta.
-  const buscaProposta = numeroBuscado && contas.length === 0 && !ocultasPeloFiltro ? numeroBuscado : "";
+  const buscaProposta = numeroBuscado && contasVisiveis.length === 0 && pagasFora.length === 0 && !ocultasPeloFiltro ? numeroBuscado : "";
   const { data: achadas, isFetching: procurando } = useQuery<{ propostas: Proposta[] }>({
     queryKey: ["investsus-regularizacao-busca-proposta", buscaProposta],
     queryFn: () => api.get("/api/investsus/propostas", { params: { busca: buscaProposta, tamanho: 5 } }).then(r => r.data),
@@ -215,6 +227,9 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                     {Object.entries(r.por_status).map(([k, n]) => <option key={k} value={k}>{STATUS[k]?.label ?? k} ({n})</option>)}
                     <option value="_sem_proposta">Sem proposta no InvestSUS ({r.sem_proposta})</option>
                     <option value="_divergencia">Com divergência ({r.com_divergencia})</option>
+                    {data!.propostas_pagas_sem_conta_no_painel.length > 0 && (
+                      <option value={FORA}>Pagas sem conta no painel ({data!.propostas_pagas_sem_conta_no_painel.length})</option>
+                    )}
                   </select>
                 </label>
                 <div style={{ position: "relative" }}>
@@ -234,7 +249,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                   </tr>
                 </thead>
                 <tbody>
-                  {contas.map(c => (
+                  {contasVisiveis.map(c => (
                     <tr key={c.id} style={{ background: c.possui_pendencia ? "#fff7f7" : undefined }}>
                       <td style={td}>
                         <StatusConta status={c.status_regularizacao} />
@@ -272,7 +287,39 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                       </td>
                     </tr>
                   ))}
-                  {contas.length === 0 && (
+                  {pagasFora.map(p => (
+                    <tr key={`paga-${p.id}`} style={{ background: "#f8fafc" }}>
+                      <td style={td}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, color: "#0369a1", background: "#e0f2fe" }}>
+                          <CheckCircle2 size={12} /> Paga · sem conta no painel
+                        </span>
+                      </td>
+                      <td style={{ ...td, color: "#475569", fontSize: 11.5 }} colSpan={5}>
+                        {p.modalidade === "programa" ? (
+                          <>Programa do Ministério da Saúde (transferência fundo a fundo), <b>não é emenda parlamentar</b>: o painel de
+                            regularização (ADPF 854) só lista contas de emenda, por isso não há conta aqui. O crédito aparece no FNS
+                            (Consulta FNS) na conta do bloco de manutenção do fundo municipal quando o FNS publicar o pagamento.</>
+                        ) : (
+                          <>Conta não listada no painel InvestSUS. O painel lista aberturas a partir de 26/12/2024; contas mais antigas
+                            ou ainda não atualizadas pelo banco (atualização semanal) não aparecem.</>
+                        )}
+                      </td>
+                      <td style={{ ...td, fontFamily: "ui-monospace, monospace", fontSize: 11.5 }}>{p.numero_proposta}</td>
+                      <td style={td}>
+                        <a style={{ color: "#1d4ed8", cursor: onAbrirProposta ? "pointer" : undefined, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}
+                          onClick={() => onAbrirProposta?.({ id: p.id })}>
+                          <Link2 size={11} /> {p.modalidade ? MODALIDADE[p.modalidade] ?? p.modalidade : "Proposta"} · {p.exercicio ?? "—"}
+                        </a>
+                        <div style={{ fontSize: 10.5, color: "#6b7280" }}>Pago {fmt(p.valor_pago)}{p.situacao_original ? ` · ${p.situacao_original}` : ""}</div>
+                      </td>
+                      <td style={td}>
+                        <a href="https://consultafns.saude.gov.br/" target="_blank" rel="noopener noreferrer" title="Consulta FNS (detalhamento de pagamentos)" style={{ color: "#1d4ed8", display: "inline-flex" }}>
+                          <ExternalLink size={14} />
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                  {contasVisiveis.length === 0 && pagasFora.length === 0 && (
                     <tr><td style={{ ...td, textAlign: "center", color: "#6b7280" }} colSpan={9}>
                       {ocultasPeloFiltro > 0 ? (
                         <span>
@@ -318,7 +365,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
               <div style={{ fontSize: 14, fontWeight: 700, color: "#111827", marginBottom: 8 }}>Para conferir</div>
               {data!.propostas_pagas_sem_conta_no_painel.length > 0 && (
                 <div style={{ fontSize: 12.5, color: "#374151", marginBottom: 8 }}>
-                  <b>{data!.propostas_pagas_sem_conta_no_painel.length} proposta(s) com pagamento sem conta no painel:</b>{" "}
+                  <b>{data!.propostas_pagas_sem_conta_no_painel.length} proposta(s) com pagamento sem conta no painel</b> (também listadas na tabela acima):{" "}
                   {data!.propostas_pagas_sem_conta_no_painel.map((p, i) => (
                     <span key={p.id}>
                       {i > 0 && ", "}
