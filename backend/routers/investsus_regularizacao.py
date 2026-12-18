@@ -186,6 +186,7 @@ async def listar(db: DbDep, user: UserDep):
             PropostaInvestSUS.municipio_id == mid, _filtro_escopo(), _filtro_visivel()))).scalars().all()
         sem_conta = [{"id": p.id, "numero_proposta": p.numero_proposta, "exercicio": p.exercicio,
                       "modalidade": _modalidade_de(p), "valor_pago": p.valor_pago,
+                      "valor_aprovado": p.valor_aprovado, "situacao_original": p.situacao_original,
                       "situacao": p.situacao_normalizada.value if p.situacao_normalizada else None}
                      for p in visiveis
                      if (p.valor_pago or 0) > 0 and _so_conta(p.numero_proposta) not in no_painel]
