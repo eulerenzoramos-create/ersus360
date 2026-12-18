@@ -208,3 +208,24 @@ async def test_so_administrador_geral_altera_licencas(ambiente):
     url = f"/api/admin-geral/municipios/{ids['apui_uuid']}/modulos"
     assert (await c.get(url, headers=_h(gestor))).status_code == 403
     assert (await c.put(url, json={"modulos": [{"modulo": "gestao"}]}, headers=_h(gestor))).status_code == 403
+
+
+# ── Banco sem a tabela (migração não aplicada) ────────────────────────────────
+
+async def test_sem_tabela_tudo_liberado(ambiente):
+    """Banco antigo, sem municipio_modulo: o guard libera tudo e não derruba a requisição."""
+    from sqlalchemy import text
+
+    from tenancy import modulos as mod
+
+    c, Session = ambiente["client"], ambiente["Session"]
+    async with Session() as db:
+        await db.execute(text("DROP TABLE municipio_modulo"))
+        await db.commit()
+        mod._TABELA_CONFIRMADA.clear()
+        assert await mod.modulos_liberados(db, ambiente["ids"]["apui"]) is None
+    r = await _login(c, "gestor.b@teste.gov.br")
+    assert r.status_code == 200 and r.json()["user"]["modulos_licenciados"] is None
+    tok = r.json()["access_token"]
+    assert (await c.get(ROTA_DIAGNOSTICO, headers=_h(tok))).status_code == 200
+    assert (await c.get("/api/documentos", headers=_h(tok))).status_code == 200

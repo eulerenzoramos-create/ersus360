@@ -12,9 +12,11 @@ Compatibilidade: município sem nenhuma linha em municipio_modulo = tudo liberad
 """
 from __future__ import annotations
 
+import logging
+import weakref
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 MODULOS: dict[str, str] = {
@@ -70,6 +72,28 @@ def modulo_da_rota(path: str) -> str | None:
     return None
 
 
+logger = logging.getLogger(__name__)
+
+# Bancos (engines) em que a tabela já foi encontrada: evita conferir a cada requisição.
+_TABELA_CONFIRMADA: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+async def _tabela_existe(db: AsyncSession, tabela: str) -> bool:
+    try:
+        engine = db.get_bind()
+        if _TABELA_CONFIRMADA.get(engine):
+            return True
+        existe = await db.run_sync(lambda s: inspect(s.connection()).has_table(tabela))
+        if existe:
+            _TABELA_CONFIRMADA[engine] = True
+        else:
+            logger.warning("Tabela %s ausente: licenciamento ignorado (todos os módulos liberados)", tabela)
+        return bool(existe)
+    except Exception as exc:  # noqa: BLE001 — licenciamento nunca derruba a requisição
+        logger.warning("Licenciamento indisponível (%s): todos os módulos liberados", exc)
+        return False
+
+
 def _vigente(inicio: date | None, fim: date | None, hoje: date) -> bool:
     return (inicio is None or inicio <= hoje) and (fim is None or hoje <= fim)
 
@@ -81,6 +105,10 @@ async def modulos_liberados(db: AsyncSession, municipio_id: int | None,
     if municipio_id is None:
         return None
     from models.licenca import MunicipioModulo
+    # Banco sem a tabela (migração ainda não aplicada, startup falhou): tudo liberado,
+    # nunca derruba a requisição. Conferido antes da consulta para não abortar a transação.
+    if not await _tabela_existe(db, MunicipioModulo.__tablename__):
+        return None
     linhas = (await db.execute(
         select(MunicipioModulo).where(MunicipioModulo.municipio_id == municipio_id)
     )).scalars().all()
