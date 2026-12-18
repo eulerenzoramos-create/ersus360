@@ -208,7 +208,7 @@ const ROADMAP = [
     cor: AZUL,
     itens: [
       "API RNDS bidirecional (envio de sumários de atendimento)",
-      "Integração SISAB para indicadores Previne Brasil em tempo real",
+      "Integração SISAB para indicadores do Componente Qualidade em tempo real",
       "Dashboard unificado com dados reais de todos os 6 sistemas",
       "Certificação como Sistema de Informação em Saúde pelo DATASUS",
     ],
@@ -443,7 +443,7 @@ function AbaAuditoria() {
     { cat: "Financeiro",  item: "Valores de Capitação Ponderada conferidos com e-Gestor AB",     ok: false },
     { cat: "Financeiro",  item: "Repasses FNS reconciliados com extrato bancário FMS",           ok: true  },
     { cat: "Financeiro",  item: "Aplicação mínima 15% NFS verificada (Lei 141/2012)",            ok: true  },
-    { cat: "Produção",    item: "Indicadores Previne Brasil conferidos com SISAB",               ok: false },
+    { cat: "Produção",    item: "Indicadores do Componente Qualidade conferidos com SISAB",               ok: false },
     { cat: "Produção",    item: "Produção por profissional validada com eSUS PEC",               ok: false },
     { cat: "Conformidade",item: "Divergências SCNES × PEC com plano de correção",               ok: false },
     { cat: "Conformidade",item: "Certificado ICP-Brasil vigente para integração RNDS",          ok: false },

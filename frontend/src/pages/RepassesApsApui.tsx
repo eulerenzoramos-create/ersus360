@@ -2736,7 +2736,7 @@ function ExecucaoFinanceiraPanel() {
                   cor: "#1351b4", bg: "#e8f0fe",
                   portarias: [
                     "Portaria GM/MS nº 3.493/2024 — Piso da Atenção Primária (PAP)",
-                    "Portaria GM/MS nº 2.979/2019 — PREVINE Brasil (APS)",
+                    "Portaria GM/MS nº 2.979/2019 — modelo anterior de financiamento da APS",
                     "Portaria GM/MS nº 635/2023 — Programa Mais Médicos",
                     "Portaria GM/MS nº 1.434/2020 — eMulti — Equipes Multiprofissionais",
                     "Portaria GM/MS nº 2.436/2017 — Política Nacional APS",

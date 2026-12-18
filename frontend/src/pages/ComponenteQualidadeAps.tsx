@@ -1,4 +1,4 @@
-// src/pages/PrevineBrasil.tsx — Componente Qualidade · Portaria GM/MS 3.493/2024 + 7.799/2025
+// src/pages/ComponenteQualidadeAps.tsx — Componente Qualidade · Portaria GM/MS 3.493/2024 + 7.799/2025
 // Substituiu o Novo Financiamento APS (extinto em abril/2024)
 import { useState } from "react";
 import { Activity, Target, TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, AlertTriangle, Ship, Users, Stethoscope, Baby, Heart, FlaskConical, Eye, Pill } from "lucide-react";
@@ -686,7 +686,7 @@ export default function ComponenteQualidade() {
       <div style={{ background:"#fef2f2", border:"1px solid #fca5a5", borderRadius:8, padding:"10px 16px", marginBottom:16, display:"flex", alignItems:"center", gap:10 }}>
         <AlertTriangle size={16} color="#b91c1c" />
         <span style={{ fontSize:13, color:"#7f1d1d" }}>
-          <b>PREVINE BRASIL EXTINTO</b> pela Portaria GM/MS nº 3.493/2024 (art. 13). Os 8 indicadores PB01–PB08 foram
+          <b>Modelo anterior de pagamento por desempenho extinto</b> pela Portaria GM/MS nº 3.493/2024 (art. 13). Os 8 indicadores PB01–PB08 foram
           substituídos pelos <b>15 indicadores do Componente Qualidade</b>. Efeitos financeiros a partir de maio/2025 (parcela 05/2025).
         </span>
       </div>

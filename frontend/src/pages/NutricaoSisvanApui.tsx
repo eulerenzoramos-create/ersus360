@@ -113,7 +113,7 @@ export default function NutricaoSisvanApui() {
               <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-900 flex flex-col gap-2 justify-center">
                 <p><b>12,4% de desnutrição em crianças &lt; 5a</b> (meta &lt; 2,5% — 5×). 4,8% em desnutrição aguda grave (risco de óbito). Vitamina A: 52,4% (meta 100%). Sulfato ferroso profilático: 42,4% (meta 100%). MS fornece ambos gratuitamente. Busca ativa ACS: R$ 8.400.</p>
                 <p><b>52,4% das gestantes com anemia</b> (meta &lt; 20%). Sulfato ferroso + ácido fólico: REMUME gratuito — aderência 42,4%. Anemia gestacional: baixo peso ao nascer + prematuridade + mortalidade perinatal. 8,4% com insegurança alimentar grave = 2.075 pessoas com fome real.</p>
-                <p><b>Zero nutricionista em Apuí</b>. eMulti: R$ 84.000/ano (50% PREVINE Brasil). 120 consultas/mês = 1.440/ano. SISVAN: 42,4% (meta 100%). Cantina escolar saudável: 18,4% (Lei Estadual AM). Obesidade infantil: 18,4% — ultra-processados na escola.</p>
+                <p><b>Zero nutricionista em Apuí</b>. eMulti: R$ 84.000/ano (cofinanciamento federal da APS). 120 consultas/mês = 1.440/ano. SISVAN: 42,4% (meta 100%). Cantina escolar saudável: 18,4% (Lei Estadual AM). Obesidade infantil: 18,4% — ultra-processados na escola.</p>
               </div>
             </div>
           </div>
