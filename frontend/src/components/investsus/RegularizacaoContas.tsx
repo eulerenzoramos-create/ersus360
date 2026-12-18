@@ -1,7 +1,7 @@
 // InvestSUS — aba "Regularização de Contas" (ADPF 854)
 // Fonte: Painéis InvestSUS "Regularização Contas Emendas" (investsuspaineis.saude.gov.br, Qlik), lido pelo backend
 // (services/investsus_regularizacao_contas.py). Nada aqui é digitado: só o que o painel mostra.
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import {
@@ -117,6 +117,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, filtroStatus, termo]);
   const contasVisiveis = filtroStatus === FORA ? [] : contas;
+  const totalPagasFora = (data?.propostas_pagas_sem_conta_no_painel ?? []).reduce((t, p) => t + (p.valor_pago || 0), 0);
   // contas com o termo buscado que o filtro de situação escondeu
   const ocultasPeloFiltro = termo && filtroStatus ? (data?.contas ?? []).filter(c => casaBusca(c) && !casaStatus(c)).length : 0;
 
@@ -134,6 +135,42 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
   const r = data!.resumo;
   const semColeta = !data!.ultima_coleta;
   const pendentes = data!.contas.filter(c => c.possui_pendencia);
+  const linhasPagas = (
+    <>
+      {pagasFora.map(p => (
+                      <tr key={`paga-${p.id}`} style={{ background: "#f8fafc" }}>
+                        <td style={td}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, color: "#0369a1", background: "#e0f2fe" }}>
+                            <CheckCircle2 size={12} /> Paga · sem conta no painel
+                          </span>
+                        </td>
+                        <td style={{ ...td, color: "#475569", fontSize: 11.5 }} colSpan={5}>
+                          {p.modalidade === "programa" ? (
+                            <>Programa do Ministério da Saúde (transferência fundo a fundo), <b>não é emenda parlamentar</b>: o painel de
+                              regularização (ADPF 854) só lista contas de emenda, por isso não há conta aqui. O crédito aparece no FNS
+                              (Consulta FNS) na conta do bloco de manutenção do fundo municipal quando o FNS publicar o pagamento.</>
+                          ) : (
+                            <>Conta não listada no painel InvestSUS. O painel lista aberturas a partir de 26/12/2024; contas mais antigas
+                              ou ainda não atualizadas pelo banco (atualização semanal) não aparecem.</>
+                          )}
+                        </td>
+                        <td style={{ ...td, fontFamily: "ui-monospace, monospace", fontSize: 11.5 }}>{p.numero_proposta}</td>
+                        <td style={td}>
+                          <a style={{ color: "#1d4ed8", cursor: onAbrirProposta ? "pointer" : undefined, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}
+                            onClick={() => onAbrirProposta?.({ id: p.id })}>
+                            <Link2 size={11} /> {p.modalidade ? MODALIDADE[p.modalidade] ?? p.modalidade : "Proposta"} · {p.exercicio ?? "—"}
+                          </a>
+                          <div style={{ fontSize: 10.5, color: "#6b7280" }}>Pago {fmt(p.valor_pago)}{p.situacao_original ? ` · ${p.situacao_original}` : ""}</div>
+                        </td>
+                        <td style={td}>
+                          <a href="https://consultafns.saude.gov.br/" target="_blank" rel="noopener noreferrer" title="Consulta FNS (detalhamento de pagamentos)" style={{ color: "#1d4ed8", display: "inline-flex" }}>
+                            <ExternalLink size={14} />
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+    </>
+  );
 
   return (
     <div>
@@ -191,6 +228,12 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
               sub={r.total_contas ? `${((r.total_regularizadas / r.total_contas) * 100).toFixed(1)}% das contas` : undefined} cor="#059669" />
             <KPI valor={`${r.total_pendentes}`} label="Pendentes de regularização" sub={r.total_pendentes ? "alerta urgente gerado" : "nenhuma pendência"} cor={r.total_pendentes ? "#dc2626" : "#6b7280"} />
             <KPI valor={`${r.total_em_acompanhamento}`} label="Em acompanhamento" sub="abertura recente / não informado" cor="#0284c7" />
+            {data!.propostas_pagas_sem_conta_no_painel.length > 0 && (
+              <div style={{ cursor: "pointer" }} title="Mostrar na tabela" onClick={() => { setBusca(""); setFiltroStatus(FORA); }}>
+                <KPI valor={`${data!.propostas_pagas_sem_conta_no_painel.length}`} label="Pagas sem conta no painel"
+                  sub={`${fmt(totalPagasFora)} · ver na tabela`} cor="#0369a1" />
+              </div>
+            )}
             <KPI valor={`${r.sem_proposta + r.com_divergencia}`} label="Para conferir" sub={`${r.sem_proposta} sem proposta · ${r.com_divergencia} divergência(s)`} cor={r.sem_proposta + r.com_divergencia ? "#d97706" : "#6b7280"} />
           </div>
 
@@ -223,7 +266,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                 <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#374151" }}>
                   Situação
                   <select style={input} value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)} aria-label="Filtrar por situação">
-                    <option value="">Todas ({r.total_contas})</option>
+                    <option value="">Todas ({r.total_contas + data!.propostas_pagas_sem_conta_no_painel.length})</option>
                     {Object.entries(r.por_status).map(([k, n]) => <option key={k} value={k}>{STATUS[k]?.label ?? k} ({n})</option>)}
                     <option value="_sem_proposta">Sem proposta no InvestSUS ({r.sem_proposta})</option>
                     <option value="_divergencia">Com divergência ({r.com_divergencia})</option>
@@ -249,7 +292,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                   </tr>
                 </thead>
                 <tbody>
-                  {contasVisiveis.map(c => (
+                  {[...contasVisiveis.filter(c => c.possui_pendencia), null, ...contasVisiveis.filter(c => !c.possui_pendencia)].map(c => c === null ? <Fragment key="pagas-sem-conta">{linhasPagas}</Fragment> : (
                     <tr key={c.id} style={{ background: c.possui_pendencia ? "#fff7f7" : undefined }}>
                       <td style={td}>
                         <StatusConta status={c.status_regularizacao} />
@@ -284,38 +327,6 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                             <ExternalLink size={14} />
                           </a>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                  {pagasFora.map(p => (
-                    <tr key={`paga-${p.id}`} style={{ background: "#f8fafc" }}>
-                      <td style={td}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, color: "#0369a1", background: "#e0f2fe" }}>
-                          <CheckCircle2 size={12} /> Paga · sem conta no painel
-                        </span>
-                      </td>
-                      <td style={{ ...td, color: "#475569", fontSize: 11.5 }} colSpan={5}>
-                        {p.modalidade === "programa" ? (
-                          <>Programa do Ministério da Saúde (transferência fundo a fundo), <b>não é emenda parlamentar</b>: o painel de
-                            regularização (ADPF 854) só lista contas de emenda, por isso não há conta aqui. O crédito aparece no FNS
-                            (Consulta FNS) na conta do bloco de manutenção do fundo municipal quando o FNS publicar o pagamento.</>
-                        ) : (
-                          <>Conta não listada no painel InvestSUS. O painel lista aberturas a partir de 26/12/2024; contas mais antigas
-                            ou ainda não atualizadas pelo banco (atualização semanal) não aparecem.</>
-                        )}
-                      </td>
-                      <td style={{ ...td, fontFamily: "ui-monospace, monospace", fontSize: 11.5 }}>{p.numero_proposta}</td>
-                      <td style={td}>
-                        <a style={{ color: "#1d4ed8", cursor: onAbrirProposta ? "pointer" : undefined, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}
-                          onClick={() => onAbrirProposta?.({ id: p.id })}>
-                          <Link2 size={11} /> {p.modalidade ? MODALIDADE[p.modalidade] ?? p.modalidade : "Proposta"} · {p.exercicio ?? "—"}
-                        </a>
-                        <div style={{ fontSize: 10.5, color: "#6b7280" }}>Pago {fmt(p.valor_pago)}{p.situacao_original ? ` · ${p.situacao_original}` : ""}</div>
-                      </td>
-                      <td style={td}>
-                        <a href="https://consultafns.saude.gov.br/" target="_blank" rel="noopener noreferrer" title="Consulta FNS (detalhamento de pagamentos)" style={{ color: "#1d4ed8", display: "inline-flex" }}>
-                          <ExternalLink size={14} />
-                        </a>
                       </td>
                     </tr>
                   ))}
