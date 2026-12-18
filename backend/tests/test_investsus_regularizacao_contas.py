@@ -1,4 +1,4 @@
-"""Regularização de Contas de Emendas (ADPF 854): normalização das linhas do painel FNS, leitura
+"""Regularização de Contas de Emendas (ADPF 854): normalização das linhas do painel InvestSUS, leitura
 paginada do Qlik, isolamento por município no ingest, cruzamento com propostas e alertas.
 Linhas de exemplo copiadas do painel público em 17/11/2026 (dados institucionais do FMS)."""
 import json

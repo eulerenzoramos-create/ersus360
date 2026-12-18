@@ -601,7 +601,7 @@ async def _job_investsus_federal() -> None:
 
 
 async def _job_investsus_regularizacao_contas() -> None:
-    """Regularização de Contas de Emendas (ADPF 854): lê o painel público do FNS para cada município
+    """Regularização de Contas de Emendas (ADPF 854): lê o painel público do InvestSUS para cada município
     ativo, grava a situação de cada conta e gera/encerra alertas de pendência. Painel sem login."""
     logger.info("[Scheduler] InvestSUS: regularização de contas de emendas...")
     try:
@@ -863,7 +863,7 @@ def start_scheduler() -> None:
                       CronTrigger(hour="6,13", minute=40, timezone="America/Manaus"),
                       id="investsus_federal", replace_existing=True, misfire_grace_time=3600)
 
-    # InvestSUS — Regularização de Contas (painel FNS atualizado semanalmente pelo BB/CEF): 1x/dia
+    # InvestSUS — Regularização de Contas (Painéis InvestSUS, atualizado semanalmente pelo BB/CEF): 1x/dia
     scheduler.add_job(_job_investsus_regularizacao_contas,
                       CronTrigger(hour=6, minute=50, timezone="America/Manaus"),
                       id="investsus_regularizacao_contas", replace_existing=True, misfire_grace_time=3600)

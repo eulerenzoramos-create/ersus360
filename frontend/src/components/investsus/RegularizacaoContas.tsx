@@ -1,5 +1,5 @@
 // InvestSUS — aba "Regularização de Contas" (ADPF 854)
-// Fonte: painel público do FNS "Regularização Contas Emendas" (Qlik), lido pelo backend
+// Fonte: Painéis InvestSUS "Regularização Contas Emendas" (investsuspaineis.saude.gov.br, Qlik), lido pelo backend
 // (services/investsus_regularizacao_contas.py). Nada aqui é digitado: só o que o painel mostra.
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -85,13 +85,13 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
     mutationFn: () => api.post("/api/investsus/regularizacao-contas/sincronizar").then(r => r.data),
     onSuccess: (r: any) => {
       const p = r.resumo;
-      setMsg({ ok: true, texto: `Painel do FNS lido: ${p.total_contas} conta(s), ${p.total_pendentes} pendente(s)`
+      setMsg({ ok: true, texto: `Painel InvestSUS lido: ${p.total_contas} conta(s), ${p.total_pendentes} pendente(s)`
         + (r.novas_pendencias ? ` — ${r.novas_pendencias} nova(s) pendência(s) com alerta` : "")
         + (r.alertas_encerrados ? ` — ${r.alertas_encerrados} alerta(s) encerrado(s)` : "") + "." });
       qc.invalidateQueries({ queryKey: ["investsus-regularizacao-contas"] });
       qc.invalidateQueries({ queryKey: ["investsus-alertas"] });
     },
-    onError: (e: any) => setMsg({ ok: false, texto: e?.response?.data?.detail ?? "Não foi possível ler o painel do FNS agora." }),
+    onError: (e: any) => setMsg({ ok: false, texto: e?.response?.data?.detail ?? "Não foi possível ler o painel InvestSUS agora." }),
   });
 
   // Texto colado do InvestSUS (ex.: "63000829386202600 Numero Proposta"): vale o número longo que ele contém.
@@ -130,7 +130,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
         <Info size={16} color="#1d4ed8" style={{ flexShrink: 0, marginTop: 1 }} />
         <div style={{ fontSize: 12.5, color: "#1e3a5f" }}>
           <b>Regularização de contas (ADPF 854).</b> Situação de cada conta bancária de emenda parlamentar no painel
-          público do FNS, filtrado por UF, município e esfera municipal. O BB e a CEF atualizam o painel semanalmente;
+          público do InvestSUS (Painéis InvestSUS), filtrado por UF, município e esfera municipal. O BB e a CEF atualizam o painel semanalmente;
           o ERSUS360 lê todo dia às 06:50 e cruza cada conta com as propostas do InvestSUS.
         </div>
       </div>
@@ -145,10 +145,10 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <a href={data!.url_painel} target="_blank" rel="noopener noreferrer" style={{ ...btn(), textDecoration: "none" }}>
-            <ExternalLink size={13} /> Abrir painel do FNS
+            <ExternalLink size={13} /> Abrir painel InvestSUS
           </a>
           <button style={btn("#1e3a5f")} disabled={sinc.isPending} onClick={() => { setMsg(null); sinc.mutate(); }}>
-            <RefreshCw size={13} className={sinc.isPending ? "animate-spin" : undefined} /> {sinc.isPending ? "Lendo painel…" : "Atualizar do FNS"}
+            <RefreshCw size={13} className={sinc.isPending ? "animate-spin" : undefined} /> {sinc.isPending ? "Lendo painel…" : "Atualizar do InvestSUS"}
           </button>
         </div>
       </div>
@@ -168,7 +168,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
         <div style={{ ...card, textAlign: "center", padding: 32 }}>
           <Landmark size={28} color="#94a3b8" />
           <div style={{ fontSize: 14, fontWeight: 700, color: "#1e3a5f", marginTop: 8 }}>Nenhuma leitura do painel ainda</div>
-          <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 4 }}>Clique em <b>Atualizar do FNS</b> para ler as contas do município (não precisa de login).</div>
+          <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 4 }}>Clique em <b>Atualizar do InvestSUS</b> para ler as contas do município (não precisa de login).</div>
         </div>
       ) : (
         <>
@@ -196,7 +196,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                     : c.numero_proposta}
                   {c.proposta?.parlamentar && <> · {c.proposta.parlamentar}</>}
                   <div style={{ fontSize: 11.5, color: "#6b7280", marginTop: 2 }}>
-                    Providência: regularizar a titularidade da conta junto ao banco; o painel do FNS reflete a mudança na próxima atualização semanal. Dúvidas: investsus@saude.gov.br.
+                    Providência: regularizar a titularidade da conta junto ao banco; o painel InvestSUS reflete a mudança na próxima atualização semanal. Dúvidas: investsus@saude.gov.br.
                   </div>
                 </div>
               ))}
@@ -230,7 +230,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                   <tr>
                     <th style={th}>Situação</th><th style={th}>Banco</th><th style={th}>Agência</th><th style={th}>Conta</th>
                     <th style={th}>Abertura</th><th style={th}>Emenda</th><th style={th}>Proposta</th>
-                    <th style={th}>Proposta no InvestSUS</th><th style={th}>FNS</th>
+                    <th style={th}>Proposta no InvestSUS</th><th style={th}>Consulta FNS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -283,11 +283,11 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                         : propostaSemConta ? (
                         <div style={{ textAlign: "left", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "10px 12px", color: "#1e3a5f" }}>
                           <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}>
-                            <Info size={13} /> A proposta {propostaSemConta.numero_proposta} está no InvestSUS 360, mas ainda não tem conta no painel do FNS.
+                            <Info size={13} /> A proposta {propostaSemConta.numero_proposta} está no InvestSUS 360, mas ainda não tem conta no painel InvestSUS.
                           </div>
                           <div style={{ fontSize: 11.5, marginTop: 4 }}>
                             Situação: <b>{propostaSemConta.situacao_original ?? "—"}</b> · pago {fmt(propostaSemConta.valor_pago)}.
-                            {" "}O painel do FNS só lista contas já abertas para receber o repasse: a conta aparece aqui quando o FNS
+                            {" "}O painel InvestSUS só lista contas já abertas para receber o repasse: a conta aparece aqui quando o FNS
                             abrir a conta e o banco atualizar o painel (semanal).
                           </div>
                           {onAbrirProposta && (
@@ -299,7 +299,7 @@ export default function RegularizacaoContas({ onAbrirProposta }: { onAbrirPropos
                         </div>
                       ) : buscaProposta ? (
                         <span style={{ color: "#b45309" }}>
-                          O número {buscaProposta} não está no painel do FNS nem na base do InvestSUS 360. Sincronize as propostas na aba Propostas.
+                          O número {buscaProposta} não está no painel InvestSUS nem na base do InvestSUS 360. Sincronize as propostas na aba Propostas.
                         </span>
                       ) : "Nenhuma conta com esse filtro."}
                     </td></tr>

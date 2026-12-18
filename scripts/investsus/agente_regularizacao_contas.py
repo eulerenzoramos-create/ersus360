@@ -1,12 +1,12 @@
 """
-Agente de extração — Regularização de Contas de Emendas (FNS → ERSUS360).
+Agente de extração — Regularização de Contas de Emendas (Painéis InvestSUS → ERSUS360).
 
-Lê o painel público "Regularização Contas Emendas" do FNS (Qlik, sem login), aplica
+Lê o painel público "Regularização Contas Emendas" dos Painéis InvestSUS (Qlik, sem login), aplica
 UF / MUNICIPIO / ESFERA, extrai 100% das linhas da tabela "Situação de Regularidade de Contas"
 e (opcional) envia o JSON ao ERSUS360 em POST /api/investsus/regularizacao-contas/ingest.
 
 O backend do ERSUS360 já faz a mesma coleta sozinho (job diário 06:50 e botão "Atualizar do
-FNS"). Este script serve para rodar fora do servidor — por exemplo, se o FNS bloquear o IP
+InvestSUS"). Este script serve para rodar fora do servidor — por exemplo, se o Ministério bloquear o IP
 do Railway — ou para auditar a extração.
 
 Uso (a partir da raiz do repositório):

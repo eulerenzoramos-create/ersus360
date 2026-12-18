@@ -1,7 +1,7 @@
 """
 InvestSUS — Regularização de Contas de Emendas (ADPF 854).
 
-Fonte: painel público do FNS "Regularização Contas Emendas"
+Fonte: Painéis InvestSUS "Regularização Contas Emendas" (Ministério da Saúde)
 (portalfns.saude.gov.br → InvestSUS → Painéis → Emendas Parlamentares → Regularização Contas Emendas),
 um mashup Qlik Sense com acesso anônimo:
 
@@ -37,7 +37,7 @@ URL_PAINEL = f"https://{HOST}/extensions/CGIN_Painel_Reg_Contas_Emendas/CGIN_Pai
 ID_APP = "f1488696-fe9b-4eff-b29d-c4f1c7b942a6"
 OBJ_TABELA = "nJTtyT"
 OBJ_ATUALIZACAO = "mgpWZj"
-FONTE = "Portal FNS - InvestSUS / Regularização Contas Emendas"
+FONTE = "Painéis InvestSUS - Regularização Contas Emendas"
 
 STATUS_REGULARIZADA = "REGULARIZADA"
 STATUS_PENDENTE = "PENDENTE"
@@ -190,7 +190,7 @@ class _Engine:
 
 
 async def _sessao_anonima() -> tuple[str, str]:
-    """O Qlik do FNS autentica visitante anônimo por redirecionamento: a página devolve o cookie
+    """O Qlik dos Painéis InvestSUS autentica visitante anônimo por redirecionamento: a página devolve o cookie
     de sessão (X-Qlik-Session); o WebSocket exige também o token CSRF (/qps/csrftoken)."""
     import httpx
     async with httpx.AsyncClient(follow_redirects=True, timeout=TIMEOUT_S,
@@ -199,11 +199,11 @@ async def _sessao_anonima() -> tuple[str, str]:
         r.raise_for_status()
         sessao = c.cookies.get("X-Qlik-Session")
         if not sessao:
-            raise ColetaRegularizacaoErro("Painel do FNS não abriu sessão anônima (cookie X-Qlik-Session ausente)")
+            raise ColetaRegularizacaoErro("Painel InvestSUS não abriu sessão anônima (cookie X-Qlik-Session ausente)")
         t = await c.get(f"https://{HOST}/qps/csrftoken")
         csrf = t.headers.get("qlik-csrf-token")
     if not csrf:
-        raise ColetaRegularizacaoErro("Painel do FNS não devolveu o token CSRF do Qlik")
+        raise ColetaRegularizacaoErro("Painel InvestSUS não devolveu o token CSRF do Qlik")
     return f"X-Qlik-Session={sessao}", csrf
 
 
