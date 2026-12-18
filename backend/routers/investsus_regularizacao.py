@@ -1,7 +1,7 @@
 """
 InvestSUS — Regularização de Contas de Emendas (ADPF 854).
 
-Fonte: painel público do FNS "Regularização Contas Emendas" (Qlik), lido por
+Fonte: Painéis InvestSUS "Regularização Contas Emendas" (Qlik), lido por
 services/investsus_regularizacao_contas.py. Cruza cada conta com a proposta gravada e gera
 alerta quando o painel marca a conta como PENDENTE; encerra o alerta quando ela é regularizada.
 """
@@ -116,11 +116,11 @@ async def aplicar_coleta(db, mid: int, payload: dict, origem: str, usuario: str 
             if prop is not None:
                 await _registrar_alertas(db, prop, mid, [{
                     "tipo_alerta": TIPO_ALERTA_CONTA, "nivel": "urgente", "titulo": titulo,
-                    "descricao": (f"O painel Regularização Contas Emendas do FNS marca a conta {n['banco']} "
+                    "descricao": (f"O painel InvestSUS Regularização Contas Emendas marca a conta {n['banco']} "
                                   f"ag. {n['agencia_dv']} c/c {n['conta_dv']} (emenda {n['numero_emenda']}) como "
                                   f"{n['status_regularizacao']}."),
                     "providencia": ("Regularizar a titularidade da conta junto ao banco e conferir no painel do "
-                                    "FNS (atualização semanal). Dúvidas: investsus@saude.gov.br."),
+                                    "InvestSUS (atualização semanal). Dúvidas: investsus@saude.gov.br."),
                 }])
             elif mudou:
                 # Sem proposta gravada: vai direto à central de Alertas (uma vez por mudança de status).
@@ -134,7 +134,7 @@ async def aplicar_coleta(db, mid: int, payload: dict, origem: str, usuario: str 
             for al in abertos:
                 if n["conta_dv"] in (al.titulo or ""):
                     al.resolvido, al.resolvido_em = True, agora
-                    al.resolvido_por = f"Painel FNS ({n['status_regularizacao'].lower()})"
+                    al.resolvido_por = f"Painel InvestSUS ({n['status_regularizacao'].lower()})"
                     encerrados += 1
 
     for chave, c in existentes.items():
@@ -152,7 +152,7 @@ async def aplicar_coleta(db, mid: int, payload: dict, origem: str, usuario: str 
 
 
 async def sincronizar(db, mid: int, origem: str, usuario: str | None) -> dict:
-    """Lê o painel do FNS para o município (UF + nome + esfera municipal) e grava.
+    """Lê o painel InvestSUS para o município (UF + nome + esfera municipal) e grava.
     Falha não apaga nada: fica registrada na tabela de coletas."""
     fundo = await _dados_fundo(db, mid)
     try:
@@ -167,7 +167,7 @@ async def sincronizar(db, mid: int, origem: str, usuario: str | None) -> dict:
 
 @router.get("")
 async def listar(db: DbDep, user: UserDep):
-    """Contas do painel FNS × propostas do município, com resumo, divergências e última coleta."""
+    """Contas do painel InvestSUS × propostas do município, com resumo, divergências e última coleta."""
     mid = _municipio_id(user)
     contas = (await db.execute(select(ContaRegularizacaoInvestSUS).where(
         ContaRegularizacaoInvestSUS.municipio_id == mid))).scalars().all()
@@ -225,16 +225,16 @@ async def listar(db: DbDep, user: UserDep):
 
 @router.post("/sincronizar")
 async def sincronizar_agora(db: DbDep, user: UserDep):
-    """Lê agora o painel público do FNS (sem login) para o município da sessão."""
+    """Lê agora o painel público do InvestSUS (sem login) para o município da sessão."""
     _pode_sincronizar(user)
     mid = _municipio_id(user)
     try:
         return await sincronizar(db, mid, "qlik_engine", user.nome)
     except reg.ColetaRegularizacaoErro as exc:
-        raise HTTPException(502, f"Painel do FNS: {exc}")
+        raise HTTPException(502, f"Painel InvestSUS: {exc}")
     except Exception as exc:
         logger.warning("Regularização contas: falha na coleta: %s", exc)
-        raise HTTPException(502, "Painel do FNS indisponível agora. Tente novamente em alguns minutos.")
+        raise HTTPException(502, "Painel InvestSUS indisponível agora. Tente novamente em alguns minutos.")
 
 
 @router.post("/ingest")

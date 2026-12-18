@@ -1,6 +1,6 @@
 # InvestSUS — Regularização de Contas de Emendas (ADPF 854)
 
-Aba **Regularização de Contas** do módulo InvestSUS + agente que lê o painel do FNS.
+Aba **Regularização de Contas** do módulo InvestSUS + agente que lê o painel "Regularização Contas Emendas" dos Painéis InvestSUS (investsuspaineis.saude.gov.br) — não o portal do FNS.
 
 ## 1. Origem dos dados (conferida em 17/11/2026)
 
@@ -18,7 +18,7 @@ O painel é um *mashup* Qlik Sense com **acesso anônimo** (sem gov.br):
 | Filtros | `UF`, `MUNICIPIO` (maiúsculas sem acento: `APUI`), `CO_ESFERA_ADMINISTRATIVA` (`MUNICIPAL`/`ESTADUAL`) |
 | Condição da tabela | só calcula com UF + MUNICIPIO + ESFERA (ou EMENDA, ou PROPOSTA) selecionados |
 | STATUS existentes | `REGULARIZADA`, `PENDENTE`, `ABERTURA RECENTE`, `NÃO INFORMADO PELO BANCO` |
-| Atualização da fonte | semanal (BB e CEF enviam ao FNS) |
+| Atualização da fonte | semanal (BB e CEF enviam ao Ministério; o painel InvestSUS mostra) |
 
 Apuí/AM em 17/11/2026: 28 contas BB (ag. 0926-1), 27 regularizadas, 1 **pendente**
 (c/c 000039264-2, emenda 42990003, proposta 36000820396202600).
@@ -33,7 +33,7 @@ o agente fala direto com o **Qlik Engine** — o mesmo canal JSON-RPC/WebSocket 
 3. WebSocket `wss://investsuspaineis.saude.gov.br/app/{ID_APP}?reloadUri=...&qlik-csrf-token=...`.
 4. `OpenDoc` → `ClearAll` → `GetField`+`SelectValues` para UF, MUNICIPIO e CO_ESFERA_ADMINISTRATIVA
    (equivale às 3 seleções na barra verde do painel; se o painel recusar um valor, a coleta para).
-5. `GetObject(nJTtyT)` → `GetLayout` (confere que as 13 colunas são exatamente as esperadas; se o FNS
+5. `GetObject(nJTtyT)` → `GetLayout` (confere que as 13 colunas são exatamente as esperadas; se o Ministério
    mudar o layout, a coleta **para** em vez de gravar coluna trocada) → `GetHyperCubeData` paginado
    (500 linhas por página) até ler 100% das linhas (confere `lidas == qSize.qcy`).
 6. Normaliza cada linha para o contrato abaixo.
@@ -46,7 +46,7 @@ Código: `backend/services/investsus_regularizacao_contas.py` (coletor),
 
 ### Quando roda
 - **Job diário 06:50** (America/Manaus) para cada município ativo (`scheduler.py`).
-- Botão **Atualizar do FNS** na aba (perfis admin/gestor/financeiro).
+- Botão **Atualizar do InvestSUS** na aba (perfis admin/gestor/financeiro).
 - Agente externo (script ou navegador) → `POST /api/investsus/regularizacao-contas/ingest`.
 
 ## 3. Contrato JSON (agente → ERSUS360)
@@ -54,7 +54,7 @@ Código: `backend/services/investsus_regularizacao_contas.py` (coletor),
 ```json
 {
   "metadata": {
-    "fonte": "Portal FNS - InvestSUS / Regularização Contas Emendas",
+    "fonte": "Painéis InvestSUS - Regularização Contas Emendas",
     "url_painel": "https://investsuspaineis.saude.gov.br/extensions/CGIN_Painel_Reg_Contas_Emendas/CGIN_Painel_Reg_Contas_Emendas.html",
     "data_extracao": "2026-11-17T13:34:34Z",
     "filtros_aplicados": {"uf": "AM", "municipio": "APUI", "esfera": "MUNICIPAL"},
@@ -112,12 +112,12 @@ O `ingest` também aceita linhas cruas do Exportar (chaves = rótulos do painel:
 
 ## 5. Prompt de operação do agente (para um agente com navegador)
 
-Use só se o coletor por Engine API falhar (ex.: FNS bloquear o servidor). O agente precisa de um navegador
+Use só se o coletor por Engine API falhar (ex.: o painel InvestSUS bloquear o servidor). O agente precisa de um navegador
 (Claude no Chrome, Playwright etc.). O próprio painel expõe a mesma API do Qlik na página, então o agente
 **não precisa clicar em filtros nem baixar arquivo**.
 
 ```text
-Você é o Agente de Regularização de Contas do ERSUS360. Tarefa: ler, no painel público do FNS
+Você é o Agente de Regularização de Contas do ERSUS360. Tarefa: ler, no painel público do InvestSUS
 "Regularização Contas Emendas", a situação das contas de emendas do município {MUNICIPIO}/{UF},
 esfera MUNICIPAL, e devolver o JSON do contrato. Somente leitura.
 
@@ -164,7 +164,7 @@ Cole no console da página do painel (já carregada). Usa a API do Qlik que a pr
     p[0].qMatrix.forEach(r => linhas.push(Object.fromEntries(r.map((c, i) => [COLS[i], c.qText]))));
   }
   if (linhas.length !== hc.qSize.qcy) throw Error("Leitura incompleta");
-  const json = { metadata: { fonte: "Portal FNS - InvestSUS / Regularização Contas Emendas",
+  const json = { metadata: { fonte: "Painéis InvestSUS - Regularização Contas Emendas",
     data_extracao: new Date().toISOString(), filtros_aplicados: { uf: UF, municipio: MUNICIPIO, esfera: ESFERA },
     linhas_no_painel: hc.qSize.qcy }, contas: linhas };
   try { copy(JSON.stringify(json)); console.log(`${linhas.length} linha(s) copiadas para a área de transferência`); } catch {}
