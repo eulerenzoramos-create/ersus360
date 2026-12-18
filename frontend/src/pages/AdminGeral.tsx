@@ -159,6 +159,81 @@ function DadosMunicipio({ municipio, onFechar, onSalvo }: { municipio: any; onFe
   );
 }
 
+// ── Módulos contratados (ERSUS360 2.0 — licenciamento por módulo) ─────────────
+// Sem configuração = todos os módulos liberados. Desativar um módulo não apaga dados:
+// as telas somem do menu e a API responde 403 para os usuários do município.
+function ModulosMunicipio({ municipio, onFechar }: { municipio: any; onFechar: () => void }) {
+  const [linhas, setLinhas] = useState<any[]>([]);
+  const [configurado, setConfigurado] = useState(false);
+  const [msg, setMsg] = useState(""); const [erro, setErro] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+
+  const aplicar = (d: any) => {
+    setConfigurado(!!d.configurado);
+    setLinhas(d.modulos.map((x: any) => ({ ...x, marcado: x.sempre_liberado || (d.configurado ? x.contratado === true : true),
+      inicio: x.inicio ?? "", fim: x.fim ?? "" })));
+  };
+  useEffect(() => {
+    api.get(`/api/admin-geral/municipios/${municipio.uuid}/modulos`)
+      .then(r => aplicar(r.data)).catch(e => { setErro(true); setMsg(erroDe(e)); });
+  }, [municipio.uuid]);
+
+  const enviar = async (corpo: any, ok: string) => {
+    setSalvando(true); setMsg(""); setErro(false);
+    try {
+      const r = await api.put(`/api/admin-geral/municipios/${municipio.uuid}/modulos`, corpo);
+      aplicar(r.data); setMsg(ok);
+    } catch (e) { setErro(true); setMsg(erroDe(e)); }
+    finally { setSalvando(false); }
+  };
+  const salvar = () => {
+    const desmarcados = linhas.filter(l => !l.marcado).map(l => l.nome);
+    if (desmarcados.length && !window.confirm(`${municipio.nome}: os usuários do município deixam de acessar ${desmarcados.join(", ")} imediatamente (os dados são preservados). Confirmar?`)) return;
+    enviar({ modulos: linhas.map(l => ({ modulo: l.modulo, ativo: l.sempre_liberado || l.marcado,
+      inicio: l.inicio || null, fim: l.fim || null })) }, "Módulos salvos.");
+  };
+  const liberarTodos = () => enviar({ liberar_todos: true, modulos: [] }, "Todos os módulos liberados (padrão).");
+  const mudar = (i: number, campo: string, valor: any) =>
+    setLinhas(ls => ls.map((l, j) => (j === i ? { ...l, [campo]: valor } : l)));
+
+  return (
+    <div style={{ ...S.card, marginTop: 12, borderColor: "#c4b5fd" }}>
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
+        <b style={{ fontSize: 13, color: "#0f172a" }}>Módulos contratados — {municipio.nome}/{municipio.uf}</b>
+        <button style={{ ...S.btn, marginLeft: "auto" }} onClick={onFechar}>Fechar</button>
+      </div>
+      <div style={{ fontSize: 12, color: "#475569", marginBottom: 8 }}>
+        {configurado ? "Licenciamento configurado: só os módulos marcados e vigentes ficam liberados."
+          : "Sem licenciamento configurado: todos os módulos estão liberados (padrão)."}
+        {" "}Datas em branco = sem limite. Administração fica sempre liberada.
+      </div>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={S.th}>Contratado</th><th style={S.th}>Módulo</th><th style={S.th}>Início</th><th style={S.th}>Fim</th><th style={S.th}>Hoje</th></tr></thead>
+        <tbody>
+          {linhas.map((l, i) => (
+            <tr key={l.modulo}>
+              <td style={S.td}><input type="checkbox" aria-label={`Módulo ${l.nome} contratado`} checked={l.marcado}
+                disabled={l.sempre_liberado} onChange={e => mudar(i, "marcado", e.target.checked)} /></td>
+              <td style={S.td}>{l.nome}{l.sempre_liberado && <span style={{ color: "#64748b" }}> (sempre liberado)</span>}</td>
+              <td style={S.td}><input type="date" aria-label={`Início de ${l.nome}`} value={l.inicio} disabled={l.sempre_liberado}
+                onChange={e => mudar(i, "inicio", e.target.value)} style={S.input} /></td>
+              <td style={S.td}><input type="date" aria-label={`Fim de ${l.nome}`} value={l.fim} disabled={l.sempre_liberado}
+                onChange={e => mudar(i, "fim", e.target.value)} style={S.input} /></td>
+              <td style={S.td}>{l.ativo ? <span style={{ color: "#15803d", fontWeight: 700 }}>Liberado</span>
+                : <span style={{ color: "#b91c1c", fontWeight: 700 }}>Bloqueado</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <button style={S.btnP} onClick={salvar} disabled={salvando || !linhas.length}>{salvando ? "Salvando…" : "Salvar módulos"}</button>
+        <button style={S.btn} onClick={liberarTodos} disabled={salvando}>Liberar todos (padrão)</button>
+        <Aviso msg={msg} erro={erro} />
+      </div>
+    </div>
+  );
+}
+
 // ── Municípios ────────────────────────────────────────────────────────────────
 function Municipios() {
   const [lista, setLista] = useState<any[]>([]);
@@ -167,6 +242,7 @@ function Municipios() {
   const [novo, setNovo] = useState({ nome: "", uf: "AM", codigo_ibge: "", situacao: "implantacao" });
   const [credenciais, setCredenciais] = useState<any>(null);
   const [dados, setDados] = useState<any>(null);
+  const [modulos, setModulos] = useState<any>(null);
 
   const carregar = useCallback(async () => {
     const r = await api.get("/api/admin-geral/municipios", { params: filtro === "todos" || filtro === "contratados" ? {} : { situacao: filtro } });
@@ -214,8 +290,9 @@ function Municipios() {
                       <option value="">Mudar situação…</option>
                       {Object.entries(SITUACOES).filter(([k]) => k !== m.situacao).map(([k, v]) => <option key={k} value={k}>{v.rotulo}</option>)}
                     </select>
-                    <button style={S.btn} onClick={() => { setCredenciais(null); setDados(m); }}>Dados / CNPJ</button>
-                    <button style={S.btn} onClick={() => { setDados(null); setCredenciais(m); }}>Credenciais</button>
+                    <button style={S.btn} onClick={() => { setCredenciais(null); setModulos(null); setDados(m); }}>Dados / CNPJ</button>
+                    <button style={S.btn} onClick={() => { setDados(null); setModulos(null); setCredenciais(m); }}>Credenciais</button>
+                    <button style={S.btn} onClick={() => { setDados(null); setCredenciais(null); setModulos(m); }}>Módulos</button>
                   </div>
                 </td>
               </tr>
@@ -227,6 +304,7 @@ function Municipios() {
       {dados && <DadosMunicipio key={dados.uuid} municipio={dados} onFechar={() => setDados(null)}
         onSalvo={() => carregar().catch(() => {})} />}
       {credenciais && <Credenciais municipio={credenciais} onFechar={() => setCredenciais(null)} />}
+      {modulos && <ModulosMunicipio key={modulos.uuid} municipio={modulos} onFechar={() => setModulos(null)} />}
       <h3 style={{ fontSize: 13, margin: "16px 0 8px" }}>Cadastrar município</h3>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <input aria-label="Nome" placeholder="Nome" value={novo.nome} onChange={e => setNovo({ ...novo, nome: e.target.value })} style={S.input} />

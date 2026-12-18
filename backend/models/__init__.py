@@ -29,6 +29,7 @@ from models.inconsistencia import (
 from models.credencial_municipio import CredencialMunicipio
 from models.email_diario import EmailDiarioLog, StatusEnvio
 from models.pec_agente import PecAgenteExecucao, PecAcsLote, PecEsquemaRelatorio, PecInconsistenciaLote
+from models.licenca import MunicipioModulo  # ERSUS360 2.0 — licenciamento por módulo
 
 __all__ = [
     # Municipio

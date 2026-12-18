@@ -17,7 +17,10 @@ Regras (em ordem):
      divergirem do município da sessão bloqueiam a requisição (403 + auditoria).
   7. Módulos com dados de Apuí/AM fixos no código (ROTAS_SO_APUI) só respondem
      a sessões de Apuí. Os demais municípios recebem 403.
-  8. Toda ação de escrita é registrada na auditoria com o município.
+  8. Rotas de um módulo não contratado pelo município (tenancy/modulos.py) recebem
+     403 MODULO_NAO_CONTRATADO. Sem licenciamento configurado, tudo é liberado;
+     o administrador-geral nunca é bloqueado por licenciamento.
+  9. Toda ação de escrita é registrada na auditoria com o município.
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ from database import get_db
 from routers.auth import AcessoNegado, UserOut, decodificar_token, ip_de, resolver_sessao
 from tenancy.auditoria import registrar_auditoria
 from tenancy.contexto import MunicipioContexto, definir_municipio
+from tenancy.modulos import MODULOS, modulo_da_rota
 
 logger = logging.getLogger(__name__)
 
@@ -204,6 +208,12 @@ async def tenant_guard(conn: HTTPConnection, db: AsyncSession = Depends(get_db))
     if _comeca(path, ROTAS_SO_APUI) and usuario.municipio_ibge != IBGE_LEGADO:
         await negar("MODULO_NAO_MIGRADO",
                     "Módulo ainda não disponível para este município")
+
+    if usuario.modulos_licenciados is not None and not usuario.administrador_geral:
+        modulo = modulo_da_rota(path)
+        if modulo is not None and modulo not in usuario.modulos_licenciados:
+            await negar("MODULO_NAO_CONTRATADO",
+                        f"Módulo {MODULOS.get(modulo, modulo)} não contratado por este município")
 
     if conn.scope.get("method") in _METODOS_ESCRITA:
         await registrar_auditoria(db, "ESCRITA", usuario=usuario, ip=ip,

@@ -22,7 +22,7 @@ import {
   Heart, ShieldAlert, ChevronDown, ChevronRight, X, Menu,
 } from "lucide-react";
 import {
-  NAV_ITEMS, CATEGORIES, normalizeText, itemAllowed, itemVisivel, scoreItem,
+  NAV_ITEMS, CATEGORIES, normalizeText, itemAllowed, itemVisivel, moduloLiberado, scoreItem,
   type NavItem, type Category,
 } from "../lib/navItems";
 import { paginaDisponivel } from "../lib/municipio";
@@ -121,11 +121,15 @@ export function Sidebar({ perfil }: SidebarProps) {
   // ── Itens permitidos: perfil + telas liberadas para o município da sessão ──
   // (mesma regra do GuardaPaginaMunicipio — módulos só-Apuí não aparecem para outros municípios)
   const ibgeSessao = auth.municipio_ibge ?? "";
+  // ERSUS360 2.0: módulos não contratados pelo município ficam fora do menu
+  const licenciados = auth.modulos_licenciados;
+  const adminGeral = auth.administrador_geral;
   const allowed = useMemo(
     () => NAV_ITEMS
-      .filter(item => itemVisivel(item) && itemAllowed(item, perfil) && paginaDisponivel(item.route, ibgeSessao))
+      .filter(item => itemVisivel(item) && itemAllowed(item, perfil) && paginaDisponivel(item.route, ibgeSessao)
+        && moduloLiberado(item.category, licenciados, adminGeral))
       .sort((a, b) => a.order - b.order),
-    [perfil, ibgeSessao]
+    [perfil, ibgeSessao, licenciados, adminGeral]
   );
 
   // ── Search ─────────────────────────────────────────────────────────────────
