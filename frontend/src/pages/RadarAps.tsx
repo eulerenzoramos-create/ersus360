@@ -9,6 +9,9 @@ import PageHeader from "../components/PageHeader";
 import { FichaEquipe, MeuMunicipio } from "../components/RadarApsMunicipio";
 import { Auditoria } from "../components/RadarApsAuditoria";
 import { SaudeBucal } from "../components/RadarApsBucal";
+import { Documentos } from "../components/RadarApsDocumentos";
+import { Financeiro } from "../components/RadarApsFinanceiro";
+import { PlanoAcao } from "../components/RadarApsPlano";
 import { Vinculo } from "../components/RadarApsVinculo";
 import { Aviso, C, CLASSES, Cartao, Filtro, Numero, botao, curto, dicaBox, erroDe, inteiro, linkBtn, lista, n1, td, tdD, th,
   thD, thFixo, traco, type Op } from "../components/radarApsUi";
@@ -39,7 +42,7 @@ const SEM_DADO = "#d4d4d4";
 const corDe = (v: number | null | undefined) => v == null ? SEM_DADO : FAIXAS.find(f => v >= f[0])![1];
 
 const ABAS = [["ranking", "Ranking"], ["municipio", "Meu município"], ["equipes", "Equipes"], ["vinculo", "Vínculo"],
-  ["bucal", "Saúde bucal"], ["auditoria", "Auditoria"]] as const;
+  ["bucal", "Saúde bucal"], ["auditoria", "Auditoria"], ["financeiro", "Financeiro"], ["plano", "Plano de ação"], ["documentos", "Documentos"]] as const;
 
 export default function RadarAps() {
   const [url, setUrl] = useSearchParams();
@@ -60,6 +63,7 @@ export default function RadarAps() {
           ? <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} verVinculo={i => abrir("vinculo", i)} />
           : aba === "bucal" ? <SaudeBucal ine={url.get("equipe")} escolher={i => setUrl({ aba: "bucal", equipe: i })} />
           : aba === "auditoria" ? <Auditoria abrirEquipe={i => abrir("equipes", i)} />
+          : aba === "financeiro" ? <Financeiro /> : aba === "plano" ? <PlanoAcao /> : aba === "documentos" ? <Documentos />
           : <Vinculo ine={url.get("equipe")} escolher={i => setUrl({ aba: "vinculo", equipe: i })} />}
       </div>
     </div>

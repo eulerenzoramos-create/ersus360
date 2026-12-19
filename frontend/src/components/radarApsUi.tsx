@@ -10,9 +10,9 @@ export const curto = (q: string) => `${q.slice(5)}º/${q.slice(0, 4)}`;
 export const erroDe = (e: any) => e?.response?.data?.detail || "Não foi possível concluir. Tente novamente.";
 
 export function Filtro({ rotulo, valor, onChange, opcoes }: { rotulo: string; valor: string; onChange: (v: string) => void; opcoes: Op[] }) {
-  return <label style={{ fontSize: 12.5, color: C.muted, display: "grid", gap: 4, maxWidth: "100%" }}>{rotulo}
+  return <label style={{ fontSize: 12.5, color: C.muted, display: "grid", gap: 4, maxWidth: "100%", minWidth: 0, gridTemplateColumns: "minmax(0,auto)" }}>{rotulo}
     <select value={valor} onChange={e => onChange(e.target.value)} style={{ padding: "8px 10px", border: `1px solid #c5d0dc`,
-      borderRadius: 8, fontSize: 14, background: "#fff", color: "#191919", maxWidth: "100%" }}>
+      borderRadius: 8, fontSize: 14, background: "#fff", color: "#191919", maxWidth: "100%", minWidth: 0 }}>
       {opcoes.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>;
 }
 export function Numero({ rotulo, valor, nota }: { rotulo: string; valor: string; nota: string }) {

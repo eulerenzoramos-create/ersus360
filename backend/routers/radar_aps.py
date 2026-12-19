@@ -11,6 +11,11 @@ Router: Radar APS — comparação entre municípios com dados públicos e agreg
   GET  /api/radar-aps/vinculo/{ine}/simular   simulação livre, nada é gravado (área restrita)
   GET  /api/radar-aps/bucal              produção, dentistas e registros da saúde bucal (área restrita)
   GET  /api/radar-aps/auditoria          alertas automáticos do município (área restrita)
+  GET  /api/radar-aps/financeiro         pago, previsto, máximo e recursos em risco (área restrita)
+  GET  /api/radar-aps/plano              ações do município; /plano/sugestoes traz as sugeridas pela auditoria (área restrita)
+  POST /api/radar-aps/plano              cria ações; PUT e DELETE /plano/{id} e POST /plano/{id}/acompanhamento (perfil de edição)
+  GET  /api/radar-aps/capacitacao        temas de capacitação das ações em aberto, para a Academia (área restrita)
+  GET  /api/radar-aps/documentos         documentos disponíveis; POST gera em Word, PDF ou Excel (área restrita)
   POST /api/radar-aps/sincronizar        consulta as fontes públicas agora
 
 Exige login e município na sessão. Ranking, município e malha trazem outros municípios de propósito: é dado público do SIAPS
@@ -19,9 +24,12 @@ radar_aps_*. As rotas de área restrita leem dados internos e usam sempre o muni
 """
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
@@ -31,10 +39,14 @@ from services import radar_aps as radar
 from services import radar_aps_auditoria as auditoria_aps
 from services import radar_aps_bucal as bucal_aps
 from services import radar_aps_coleta as coleta
+from services import radar_aps_documentos as documentos_aps
+from services import radar_aps_financeiro as financeiro_aps
 from services import radar_aps_painel as interno
+from services import radar_aps_plano as plano_aps
+from services import radar_aps_saida as saida_aps
 from services import radar_aps_vinculo as vinculo_aps
 from tenancy.auditoria import registrar_auditoria
-from tenancy.escopo import SessaoMunicipal
+from tenancy.escopo import SessaoMunicipal, garantir_do_municipio
 
 router = APIRouter(prefix="/api/radar-aps", tags=["Radar APS"])
 
@@ -122,6 +134,169 @@ async def bucal(current: SessaoMunicipal, treinamento: Optional[str] = Query(Non
 @router.get("/auditoria")
 async def auditoria(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
     return await auditoria_aps.painel(db, current.municipio_id, current.municipio_ibge)
+
+
+@router.get("/financeiro")
+async def financeiro(current: SessaoMunicipal, parcela: Optional[str] = Query(None, pattern=r"^20\d{4}$"), db: AsyncSession = Depends(get_db)):
+    return await financeiro_aps.painel(db, current.municipio_id, parcela)
+
+
+# ── Plano de ação ─────────────────────────────────────────────────────────────
+
+Curto = Annotated[Optional[str], Field(max_length=200)]
+Longo = Annotated[Optional[str], Field(max_length=4000)]
+Situacao = Literal["nao_iniciada", "em_andamento", "concluida", "cancelada"]
+
+
+class AcaoCampos(BaseModel):
+    """Campos que o gestor edita. A situação muda só pelo acompanhamento, para o histórico nunca faltar."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    categoria: Curto = None
+    evidencia: Longo = None
+    causa: Longo = None
+    acao: Optional[str] = Field(None, min_length=3, max_length=4000)
+    responsavel: Curto = None
+    prazo: Optional[date] = None
+    meta: Longo = None
+    resultado_esperado: Longo = None
+    prioridade: Optional[Literal["alta", "media", "baixa"]] = None
+    ritmo: Optional[Literal["semanal", "mensal", "quadrimestral"]] = None
+    capacitacao: Curto = None
+
+
+class AcaoNova(AcaoCampos):
+    chave: Optional[str] = Field(None, max_length=120)
+    ine: Optional[str] = Field(None, pattern=r"^\d{10}$")
+    equipe: Curto = None
+    tipo: Optional[str] = Field(None, max_length=20)
+    unidade: Curto = None
+    indicador: Curto = None
+    problema: str = Field(min_length=3, max_length=300)
+    fonte: Optional[str] = Field(None, max_length=300)
+    acao: str = Field(min_length=3, max_length=4000)
+
+
+class AcoesIn(BaseModel):
+    acoes: list[AcaoNova] = Field(min_length=1, max_length=100)
+
+
+class AcompanhamentoIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    status: Situacao
+    texto: str = Field(min_length=3, max_length=2000)
+    evidencia_conclusao: Longo = None
+
+
+@router.get("/plano")
+async def plano(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    return await plano_aps.painel(db, current.municipio_id)
+
+
+@router.get("/plano/sugestoes")
+async def plano_sugestoes(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    return {"sugestoes": await plano_aps.sugestoes(db, current.municipio_id, current.municipio_ibge)}
+
+
+@router.post("/plano", status_code=201)
+async def plano_criar(body: AcoesIn, request: Request, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    _pode_editar(current)
+    if any(a.capacitacao and a.capacitacao not in plano_aps.TEMAS for a in body.acoes):
+        raise HTTPException(422, "Tema de capacitação desconhecido")
+    ids, repetidas = await plano_aps.criar(db, current.municipio_id, [a.model_dump() for a in body.acoes], current.username)
+    await registrar_auditoria(db, "RADAR_APS_ACAO_CRIADA", usuario=current, ip=ip_de(request), tabela="radar_aps_acao",
+                              registro_id=ids[0] if len(ids) == 1 else None, detalhe=f"{len(ids)} criadas, {repetidas} já estavam no plano")
+    return {"criadas": len(ids), "ja_no_plano": repetidas}
+
+
+async def _acao(db: AsyncSession, current, acao_id: int):
+    a = await garantir_do_municipio(db, current, await db.get(plano_aps.RadarApsAcao, acao_id), "radar_aps_acao", acao_id)
+    if a.excluido_em:
+        raise HTTPException(404, "Registro não encontrado")
+    return a
+
+
+@router.put("/plano/{acao_id}")
+async def plano_editar(acao_id: int, body: AcaoCampos, request: Request, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    _pode_editar(current)
+    a = await _acao(db, current, acao_id)
+    mud = body.model_dump(exclude_unset=True)
+    if any(k in mud and not mud[k] for k in ("acao", "prioridade", "ritmo")):
+        raise HTTPException(422, "Ação, prioridade e ritmo não podem ficar vazios")
+    if mud.get("capacitacao") and mud["capacitacao"] not in plano_aps.TEMAS:
+        raise HTTPException(422, "Tema de capacitação desconhecido")
+    for k, v in mud.items():
+        setattr(a, k, v)
+    a.atualizado_por, a.atualizado_em = current.username, datetime.utcnow()
+    await db.commit()
+    await registrar_auditoria(db, "RADAR_APS_ACAO_EDITADA", usuario=current, ip=ip_de(request), tabela="radar_aps_acao", registro_id=acao_id,
+                              detalhe=", ".join(sorted(mud)))
+    return {"ok": True}
+
+
+@router.post("/plano/{acao_id}/acompanhamento", status_code=201)
+async def plano_acompanhar(acao_id: int, body: AcompanhamentoIn, request: Request, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    _pode_editar(current)
+    a = await _acao(db, current, acao_id)
+    try:
+        db.add(plano_aps.acompanhar(a, body.status, body.texto, current.username, body.evidencia_conclusao))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    await db.commit()
+    await registrar_auditoria(db, "RADAR_APS_ACAO_ACOMPANHADA", usuario=current, ip=ip_de(request), tabela="radar_aps_acao", registro_id=acao_id,
+                              detalhe=body.status)
+    return {"ok": True}
+
+
+@router.delete("/plano/{acao_id}")
+async def plano_excluir(acao_id: int, request: Request, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    _pode_editar(current)
+    a = await _acao(db, current, acao_id)
+    a.excluido_em, a.atualizado_por = datetime.utcnow(), current.username
+    await db.commit()
+    await registrar_auditoria(db, "RADAR_APS_ACAO_EXCLUIDA", usuario=current, ip=ip_de(request), tabela="radar_aps_acao", registro_id=acao_id)
+    return {"ok": True}
+
+
+@router.get("/capacitacao")
+async def capacitacao(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    return await plano_aps.capacitacao(db, current.municipio_id)
+
+
+# ── Documentos ────────────────────────────────────────────────────────────────
+
+class DocumentoIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    tipo: Literal[tuple(documentos_aps.TIPOS)]
+    formato: Literal["docx", "pdf", "xlsx"]
+    ine: Optional[str] = Field(None, pattern=r"^\d{10}$")
+    numero: Optional[str] = Field(None, max_length=60)
+    assinante: Optional[str] = Field(None, max_length=150)
+    cargo: Optional[str] = Field(None, max_length=150)
+    assunto: Optional[str] = Field(None, max_length=300)
+    texto: Optional[str] = Field(None, max_length=12000)
+
+    @model_validator(mode="after")
+    def _equipe_escolhida(self):
+        if self.tipo == "equipe" and not self.ine:
+            raise ValueError("Escolha a equipe")
+        return self
+
+
+@router.get("/documentos")
+async def documentos(current: SessaoMunicipal):
+    return {"tipos": [{"id": k, "nome": n, "descricao": d, "oficio": k in documentos_aps.OFICIOS} for k, (n, d) in documentos_aps.TIPOS.items()]}
+
+
+@router.post("/documentos")
+async def gerar_documento(body: DocumentoIn, request: Request, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    d = await documentos_aps.montar(db, current.municipio_id, current.municipio_ibge, body.tipo, body.model_dump())
+    if d is None:
+        raise HTTPException(404, "Equipe não encontrada neste município")
+    conteudo = saida_aps.gerar(d, body.formato)
+    await registrar_auditoria(db, "RADAR_APS_DOCUMENTO", usuario=current, ip=ip_de(request), detalhe=f"{body.tipo} em {body.formato}"
+                              + (f", equipe {body.ine}" if body.ine else ""))
+    nome = f"radar-aps-{body.tipo.replace('_', '-')}-{date.today():%Y-%m-%d}.{body.formato}"
+    return Response(conteudo, media_type=saida_aps.MIME[body.formato], headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
 
 @router.post("/sincronizar")

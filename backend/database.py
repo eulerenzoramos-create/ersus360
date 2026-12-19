@@ -70,6 +70,7 @@ async def init_db():
         from models import aps_parametro  # noqa — Simulador APS: parâmetros normativos versionados
         from models import cnes_retrato  # noqa — Monitoramento CNES: retrato por competência (API pública)
         from models import radar_aps  # noqa — Radar APS: comparação pública entre municípios
+        from models import radar_aps_plano  # noqa — Radar APS: plano de ação do município
         from models import licenca  # noqa — ERSUS360 2.0: licenciamento por módulo (municipio_modulo)
         await conn.run_sync(Base.metadata.create_all)
         # Tabela de snapshot eSUS PEC (entrada manual ou bookmarklet)
