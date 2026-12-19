@@ -4,7 +4,7 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useMunicipioAtivo } from "../lib/municipio";
-import { Classe, mes, n2 } from "./RadarApsMunicipio";
+import { Causas, Classe, mes, n2 } from "./RadarApsMunicipio";
 import { Aviso, C, CLASSES, Cartao, Filtro, Numero, erroDe, inteiro, linkBtn, n1, td, tdD, th, thD } from "./radarApsUi";
 
 type Dim = { parcelas: { codigo: string; rotulo: string; pessoas: number; fator: number; pontos: number }[]; soma: number; resultado: number;
@@ -21,8 +21,6 @@ type Painel = { situacao_dado: string; competencia: string; competencias: string
   municipio: { populacao: number | null; populacao_ano: number | null; soma_parametros: number; cadastradas: number; acompanhadas: number; vinculadas: number } };
 
 const ROTULO: Record<string, string> = Object.fromEntries(CLASSES);
-const SITUACAO: Record<string, string> = { contribui: "Contribui", nao_explica: "Não explica", verificar: "Verificar", sem_dado: "Sem dado para testar" };
-const CONFIANCA: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const tabela = { width: "100%", borderCollapse: "collapse", fontSize: 13.5, fontVariantNumeric: "tabular-nums" } as const;
 const borda = { borderTop: `1px solid ${C.borda}`, verticalAlign: "top" } as const;
 const pequeno = { fontSize: 12.5, color: C.muted } as const;
@@ -93,12 +91,7 @@ function Equipe({ e, c, comp, norma }: { e: Eq; c: Calc; comp: string; norma: st
     </Cartao>
 
     {e.causas.length > 0 && <Cartao titulo="O que explica o resultado">
-      <div style={rolar}><table style={tabela}>
-        <thead><tr><th style={th}>Hipótese</th><th style={th}>Resultado do teste</th><th style={th}>Evidência</th></tr></thead>
-        <tbody>{e.causas.map(x => <tr key={x.id} style={borda}><td style={{ ...td, minWidth: 170 }}>{x.nome}</td>
-          <td style={{ ...td, whiteSpace: "nowrap", fontWeight: x.situacao === "contribui" || x.situacao === "verificar" ? 700 : 400 }}>{SITUACAO[x.situacao]}
-            {x.confianca && <div style={{ ...pequeno, fontWeight: 400 }}>confiança {CONFIANCA[x.confianca]}</div>}</td>
-          <td style={{ ...td, minWidth: 280 }}>{x.evidencia}</td></tr>)}</tbody></table></div>
+      <Causas causas={e.causas} />
       <p style={{ ...pequeno, margin: "10px 0 0" }}>"Contribui" quer dizer que corrigir só esse ponto já mudaria a classificação. "Não explica" quer dizer que não mudaria.</p>
     </Cartao>}
 

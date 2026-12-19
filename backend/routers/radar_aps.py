@@ -9,11 +9,13 @@ Router: Radar APS — comparação entre municípios com dados públicos e agreg
   GET  /api/radar-aps/equipe/{ine}       ficha da equipe do município da sessão (área restrita)
   GET  /api/radar-aps/vinculo            cálculo do vínculo por equipe, cenários e causas (área restrita)
   GET  /api/radar-aps/vinculo/{ine}/simular   simulação livre, nada é gravado (área restrita)
+  GET  /api/radar-aps/bucal              produção, dentistas e registros da saúde bucal (área restrita)
+  GET  /api/radar-aps/auditoria          alertas automáticos do município (área restrita)
   POST /api/radar-aps/sincronizar        consulta as fontes públicas agora
 
 Exige login e município na sessão. Ranking, município e malha trazem outros municípios de propósito: é dado público do SIAPS
 e do IBGE (mesmo padrão `mun` do comparativo da Vigilância). Eles leem só as tabelas
-radar_aps_*. Painel, equipe e vínculo leem dados internos e usam sempre o município da sessão.
+radar_aps_*. As rotas de área restrita leem dados internos e usam sempre o município da sessão.
 """
 from __future__ import annotations
 
@@ -26,6 +28,8 @@ from database import get_db
 from routers.auth import ip_de
 from routers.fns_previsao import _pode_editar
 from services import radar_aps as radar
+from services import radar_aps_auditoria as auditoria_aps
+from services import radar_aps_bucal as bucal_aps
 from services import radar_aps_coleta as coleta
 from services import radar_aps_painel as interno
 from services import radar_aps_vinculo as vinculo_aps
@@ -105,6 +109,19 @@ async def simular_vinculo(
     if r is None:
         raise HTTPException(404, "Equipe sem relatório de vínculo nesta competência")
     return r
+
+
+MES = r"^20\d{2}-(0[1-9]|1[0-2])$"
+
+
+@router.get("/bucal")
+async def bucal(current: SessaoMunicipal, treinamento: Optional[str] = Query(None, pattern=MES), db: AsyncSession = Depends(get_db)):
+    return await bucal_aps.painel(db, current.municipio_id, current.municipio_ibge, treinamento)
+
+
+@router.get("/auditoria")
+async def auditoria(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    return await auditoria_aps.painel(db, current.municipio_id, current.municipio_ibge)
 
 
 @router.post("/sincronizar")

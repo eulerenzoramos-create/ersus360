@@ -49,6 +49,18 @@ export function Classe({ c }: { c: string | null | undefined }) {
     <i style={{ width: 9, height: 9, borderRadius: 9, background: COR[c] ?? "#8a8a8a" }} />{ROTULO[c] ?? c}</span>;
 }
 
+const SITUACAO: Record<string, string> = { contribui: "Contribui", nao_explica: "Não explica", verificar: "Verificar", sem_dado: "Sem dado para testar" };
+const CONFIANCA: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
+
+export function Causas({ causas }: { causas: { id: string; nome: string; situacao: string; confianca: string | null; evidencia: string }[] }) {
+  return <div style={{ overflowX: "auto" }}><table style={tabela}>
+    <thead><tr><th style={th}>Hipótese</th><th style={th}>Resultado do teste</th><th style={th}>Evidência</th></tr></thead>
+    <tbody>{causas.map(x => <tr key={x.id} style={{ ...borda, verticalAlign: "top" }}><td style={{ ...td, minWidth: 170 }}>{x.nome}</td>
+      <td style={{ ...td, whiteSpace: "nowrap", fontWeight: x.situacao === "contribui" || x.situacao === "verificar" ? 700 : 400 }}>{SITUACAO[x.situacao]}
+        {x.confianca && <div style={{ ...pequeno, fontWeight: 400 }}>confiança {CONFIANCA[x.confianca]}</div>}</td>
+      <td style={{ ...td, minWidth: 280 }}>{x.evidencia}</td></tr>)}</tbody></table></div>;
+}
+
 function NotaCelula({ n, ant }: { n: Nota | null; ant?: Nota | null }) {
   if (!n) return <span style={{ color: C.muted }}>—</span>;
   return <div><b>{n2(n.nota)}</b> <Classe c={n.classificacao} />
