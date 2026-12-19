@@ -735,13 +735,13 @@ function Layout({ children, sessao, onLogout }: {
       </a>
 
       {/* ── Header ── */}
-      <header role="banner" style={{
+      <header role="banner" className="cab" style={{
         height:56, background:"linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%)",
         display:"flex", alignItems:"center", padding:"0 20px", gap:14, flexShrink:0,
         boxShadow:"0 2px 8px rgba(0,0,0,.4)", zIndex:200, borderBottom:"1px solid #1e3a5f",
       }}>
         {/* Logo */}
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <div className="cab-logo" style={{display:"flex",alignItems:"center",gap:10}}>
           <div style={{
             width:38, height:38, borderRadius:10,
             background:"linear-gradient(135deg,#1d4ed8,#0ea5e9)",
@@ -750,37 +750,37 @@ function Layout({ children, sessao, onLogout }: {
           }}>
             <span style={{color:"#fff",fontSize:20}}>⚕</span>
           </div>
-          <div>
+          <div className="cab-so-computador">
             <div style={{color:"#fff",fontSize:16,fontWeight:800,lineHeight:1,letterSpacing:"-0.02em"}}>ERSUS 360</div>
             <div style={{color:"#94a3b8",fontSize:9.5,letterSpacing:"0.04em",textTransform:"uppercase" as const}}>Inteligência em Saúde Pública</div>
           </div>
         </div>
 
         {/* Divider */}
-        <div style={{width:1,height:30,background:"#1e3a5f",margin:"0 4px"}}/>
+        <div className="cab-so-computador" style={{width:1,height:30,background:"#1e3a5f",margin:"0 4px"}}/>
 
         {/* Município da sessão (sempre visível) */}
-        <div aria-label="Município atual" style={{display:"flex",alignItems:"center",gap:8,background:"rgba(255,255,255,.06)",borderRadius:8,padding:"6px 12px",border:"1px solid rgba(255,255,255,.1)"}}>
+        <div aria-label="Município atual" className="cab-municipio" style={{display:"flex",alignItems:"center",gap:8,background:"rgba(255,255,255,.06)",borderRadius:8,padding:"6px 12px",border:"1px solid rgba(255,255,255,.1)"}}>
           {sessao.municipio_brasao
             ? <img src={sessao.municipio_brasao} alt={`Brasão de ${sessao.municipio}`} width={20} height={20} style={{objectFit:"contain"}}/>
             : <MapPin size={13} color="#38bdf8"/>}
-          <span style={{color:"#e2e8f0",fontSize:13,fontWeight:700}}>
+          <span className="cab-municipio-nome" style={{color:"#e2e8f0",fontSize:13,fontWeight:700}}>
             {sessao.municipio}{sessao.municipio_uf ? ` / ${sessao.municipio_uf}` : ""}
           </span>
-          <span style={{color:"#94a3b8",fontSize:11}}>· IBGE {sessao.municipio_ibge}</span>
-          <span style={{
+          <span className="cab-so-computador" style={{color:"#94a3b8",fontSize:11}}>· IBGE {sessao.municipio_ibge}</span>
+          <span className={emSuporte ? undefined : "cab-so-computador"} style={{
             fontSize:10,fontWeight:700,borderRadius:4,padding:"2px 6px",
             background: emSuporte ? "rgba(251,191,36,.18)" : "rgba(56,189,248,.15)",
             color: emSuporte ? "#fbbf24" : "#7dd3fc",
-          }}>{emSuporte ? "SUPORTE · ADMIN. GERAL" : "AMBIENTE MUNICIPAL"}</span>
+          }}>{emSuporte ? <>SUPORTE<span className="cab-so-computador"> · ADMIN. GERAL</span></> : "AMBIENTE MUNICIPAL"}</span>
           {perfisAssessoria && (
-            <button onClick={()=>setTrocando(true)} style={{
+            <button className="cab-so-computador" onClick={()=>setTrocando(true)} style={{
               background:"none",border:"1px solid rgba(255,255,255,.2)",borderRadius:6,color:"#e2e8f0",
               fontSize:11,padding:"2px 8px",cursor:"pointer",
             }}>Trocar município</button>
           )}
           {emSuporte && (
-            <button onClick={()=>{ sairDoSuporte().catch(()=>onLogout()); }} style={{
+            <button className="cab-so-computador" onClick={()=>{ sairDoSuporte().catch(()=>onLogout()); }} style={{
               background:"none",border:"1px solid rgba(251,191,36,.4)",borderRadius:6,color:"#fbbf24",
               fontSize:11,padding:"2px 8px",cursor:"pointer",
             }}>Voltar à administração geral</button>
@@ -802,11 +802,11 @@ function Layout({ children, sessao, onLogout }: {
           </div>
         )}
 
-        <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
-          {/* Status Online */}
-          <div style={{display:"flex",alignItems:"center",gap:5,background:"rgba(34,197,94,.1)",border:"1px solid rgba(34,197,94,.3)",borderRadius:6,padding:"4px 10px"}}>
+        <div className="cab-acoes" style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
+          {/* Status Online — no celular fica só o ponto verde */}
+          <div className="cab-online" title="Online" style={{display:"flex",alignItems:"center",gap:5,background:"rgba(34,197,94,.1)",border:"1px solid rgba(34,197,94,.3)",borderRadius:6,padding:"4px 10px"}}>
             <div style={{width:6,height:6,borderRadius:"50%",background:"#22c55e",boxShadow:"0 0 6px #22c55e"}}/>
-            <span style={{color:"#86efac",fontSize:11,fontWeight:600}}>Online</span>
+            <span className="cab-so-computador" style={{color:"#86efac",fontSize:11,fontWeight:600}}>Online</span>
           </div>
 
           <SinoAlertas />
@@ -816,7 +816,7 @@ function Layout({ children, sessao, onLogout }: {
 
           {/* User */}
           <div style={{ position:"relative" }}>
-            <div style={{
+            <div className="cab-usuario" style={{
               display:"flex", alignItems:"center", gap:8, cursor:"pointer",
               background:"rgba(255,255,255,.08)", border:"1px solid rgba(255,255,255,.15)",
               borderRadius:8, padding:"5px 10px", transition:"background .15s",
@@ -827,11 +827,11 @@ function Layout({ children, sessao, onLogout }: {
                 display:"flex", alignItems:"center", justifyContent:"center",
                 color:"#fff", fontSize:12, fontWeight:800,
               }}>{ini}</div>
-              <div>
+              <div className="cab-so-computador">
                 <div style={{color:"#f1f5f9",fontSize:12,fontWeight:700,lineHeight:1}}>{(nomeUsuario||"GESTOR").toUpperCase()}</div>
                 <div style={{color:"#64748b",fontSize:10}}>{cargoExib}</div>
               </div>
-              <ChevronDown size={12} color="#64748b" style={{transform: userMenuOpen ? "rotate(180deg)" : "none", transition:"transform .15s"}}/>
+              <ChevronDown className="cab-so-computador" size={12} color="#64748b" style={{transform: userMenuOpen ? "rotate(180deg)" : "none", transition:"transform .15s"}}/>
             </div>
 
             {userMenuOpen && (<>

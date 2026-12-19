@@ -198,6 +198,8 @@ export default function ExportarRelatorio({ nomeUsuario, perfilUsuario, municipi
       <button
         onClick={() => setOpen(true)}
         title="Exportar relatório PDF"
+        aria-label="Exportar relatório PDF"
+        className="cab-pdf"
         style={{
           display: "flex", alignItems: "center", gap: 6,
           background: "rgba(255,255,255,.1)", border: "1px solid rgba(255,255,255,.2)",
@@ -208,14 +210,14 @@ export default function ExportarRelatorio({ nomeUsuario, perfilUsuario, municipi
         onMouseLeave={e => (e.currentTarget.style.background = "rgba(255,255,255,.1)")}
       >
         <span style={{ fontSize: 14 }}>📄</span>
-        PDF
+        <span className="cab-so-computador">PDF</span>
       </button>
 
       {/* Modal */}
       {open && (
         <div onClick={() => setOpen(false)}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div onClick={e => e.stopPropagation()}
+          <div className="cab-pdf-modal" onClick={e => e.stopPropagation()}
             style={{ background: "#fff", borderRadius: 12, padding: 28, width: 420, boxShadow: "0 16px 48px rgba(0,0,0,.25)", fontFamily: "system-ui,sans-serif" }}>
 
             {/* Header modal */}
