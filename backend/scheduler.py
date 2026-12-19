@@ -471,6 +471,22 @@ async def _job_pec_territorio() -> None:
         logger.error("[Scheduler] Erro na sincronização do território do PEC: %s", exc, exc_info=True)
 
 
+async def _job_radar_aps() -> None:
+    """Job: Radar APS — resultados públicos do SIAPS de todos os municípios das UFs habilitadas."""
+    logger.info("[Scheduler] Radar APS: coleta pública por UF...")
+    from database import AsyncSessionLocal
+    from services import radar_aps_coleta as rc
+    for uf in rc.ufs_habilitadas():
+        try:
+            async with AsyncSessionLocal() as db:
+                r = await rc.sincronizar_uf(db, uf)
+            logger.info("[Scheduler] Radar APS %s: %s", uf, r)
+        except rc.ColetaRecente:
+            logger.info("[Scheduler] Radar APS %s: já atualizado há pouco", uf)
+        except Exception as exc:  # fonte fora do ar — não para as demais UFs
+            logger.warning("[Scheduler] Radar APS %s: %s", uf, exc)
+
+
 async def _job_siaps_publico_oficial() -> None:
     """Job: Avaliação do Quadrimestre e IED de cada município ativo pela área pública do SIAPS (sem login)."""
     logger.info("[Scheduler] Sincronizando resultados públicos oficiais do SIAPS...")
@@ -847,6 +863,12 @@ def start_scheduler() -> None:
                       id="siaps_publico_diario", replace_existing=True, misfire_grace_time=3600)
     scheduler.add_job(_job_siaps_publico_oficial, "date", run_date=_dt.now(_tz.utc) + _td(minutes=8),
                       id="siaps_publico_inicial", replace_existing=True)
+
+    # Radar APS: ranking público por UF (SIAPS + IBGE) — todo dia às 05:45 e após o deploy
+    scheduler.add_job(_job_radar_aps, CronTrigger(hour=5, minute=45, timezone="America/Manaus"),
+                      id="radar_aps_diario", replace_existing=True, misfire_grace_time=3600)
+    scheduler.add_job(_job_radar_aps, "date", run_date=_dt.now(_tz.utc) + _td(minutes=4),
+                      id="radar_aps_inicial", replace_existing=True)
 
     # PMS Vivo: alertas de ações atrasadas e metas em risco — todo dia às 07:30
     scheduler.add_job(_job_pms_vivo_alertas, CronTrigger(hour=7, minute=30, timezone="America/Manaus"),

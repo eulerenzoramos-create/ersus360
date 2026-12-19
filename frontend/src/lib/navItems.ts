@@ -41,6 +41,11 @@ export type NavItemWithIcon = NavItem & { Icon: LucideIcon };
 export const NAV_ITEMS: NavItem[] = [
 
   // ══════════ Inteligência / Academia (novos atalhos para telas existentes) ══════════
+  { id:"radar-aps",           category:"Inteligência", subcategory:"Comparação entre municípios", order:149, iconName:"BarChart3", isNew:true, highlight:true,
+    title:"Radar APS", route:"/radar-aps",
+    description:"Ranking, mapa e evolução dos municípios do Amazonas pelos resultados públicos da Atenção Primária (SIAPS)",
+    keywords:["radar","ranking","comparação","municípios","amazonas","posição","índice","desempenho","siaps","vínculo","qualidade","saúde bucal","emulti","mapa"] },
+
   { id:"ia-gestora",          category:"Inteligência", subcategory:"Assistente de IA", order:150, iconName:"Bot",
     title:"Assistente de IA (IA Gestora)", shortTitle:"Assistente de IA", route:"/ia",
     description:"Assistente de IA para perguntas sobre gestão, financiamento e indicadores do município",
