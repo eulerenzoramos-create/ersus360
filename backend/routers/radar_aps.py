@@ -5,11 +5,13 @@ Router: Radar APS — comparação entre municípios com dados públicos e agreg
   GET  /api/radar-aps/municipio/{mun}    histórico e indicadores de um município
   GET  /api/radar-aps/malha              contorno dos municípios da UF (IBGE)
   GET  /api/radar-aps/metodologia        como o índice é calculado
+  GET  /api/radar-aps/painel             painel do município da sessão (área restrita)
+  GET  /api/radar-aps/equipe/{ine}       ficha da equipe do município da sessão (área restrita)
   POST /api/radar-aps/sincronizar        consulta as fontes públicas agora
 
-Exige login e município na sessão. As respostas trazem outros municípios de propósito: é dado público do SIAPS
-e do IBGE (mesmo padrão `mun` do comparativo da Vigilância). Só as tabelas radar_aps_* são lidas aqui; nada das
-tabelas internas de município.
+Exige login e município na sessão. Ranking, município e malha trazem outros municípios de propósito: é dado público do SIAPS
+e do IBGE (mesmo padrão `mun` do comparativo da Vigilância). Eles leem só as tabelas
+radar_aps_*. Painel e equipe leem dados internos e usam sempre o município da sessão.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ from routers.auth import ip_de
 from routers.fns_previsao import _pode_editar
 from services import radar_aps as radar
 from services import radar_aps_coleta as coleta
+from services import radar_aps_painel as interno
 from tenancy.auditoria import registrar_auditoria
 from tenancy.escopo import SessaoMunicipal
 
@@ -60,6 +63,20 @@ async def malha(current: SessaoMunicipal, uf: str = UF, db: AsyncSession = Depen
 @router.get("/metodologia")
 async def metodologia(current: SessaoMunicipal):
     return radar.metodologia()
+
+
+@router.get("/painel")
+async def painel(current: SessaoMunicipal, quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+                 db: AsyncSession = Depends(get_db)):
+    return await interno.municipal(db, current.municipio_id, current.municipio_ibge, quadrimestre)
+
+
+@router.get("/equipe/{ine}")
+async def equipe(current: SessaoMunicipal, ine: str = Path(pattern=r"^\d{10}$"), db: AsyncSession = Depends(get_db)):
+    r = await interno.equipe(db, current.municipio_id, ine)
+    if r is None:
+        raise HTTPException(404, "Equipe não encontrada neste município")
+    return r
 
 
 @router.post("/sincronizar")

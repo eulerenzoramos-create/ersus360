@@ -1,10 +1,14 @@
 // src/pages/RadarAps.tsx — Radar APS: comparação entre municípios (dados reais: /api/radar-aps/*)
 // Só dados públicos e agregados (SIAPS e IBGE). O índice é metodologia própria do ERSUS360, não nota do MS.
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar, RefreshCw } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import PageHeader from "../components/PageHeader";
+import { FichaEquipe, MeuMunicipio } from "../components/RadarApsMunicipio";
+import { Aviso, C, CLASSES, Cartao, Filtro, Numero, botao, curto, dicaBox, erroDe, inteiro, linkBtn, lista, n1, td, tdD, th,
+  thD, thFixo, traco, type Op } from "../components/radarApsUi";
 import { api } from "../lib/api";
 import { useMunicipioAtivo } from "../lib/municipio";
 
@@ -12,7 +16,6 @@ type Cont = { otimo: number; bom: number; suficiente: number; regular: number };
 type Mun = Cont & { ibge: string; nome: string; regiao_imediata: string | null; populacao: number | null;
   populacao_ano: number | null; avaliacoes: number; indice: number | null; posicao: number | null;
   posicao_uf: number | null; indice_anterior: number | null; posicao_uf_anterior: number | null; do_usuario: boolean };
-type Op = { id: string; nome: string };
 type Ranking = { uf: string; recortes: Op[]; portes: Op[]; quadrimestres: Op[]; quadrimestre: string | null;
   quadrimestre_anterior: string | null; regioes: string[]; municipios: Mun[]; total_uf: number; avaliados_uf: number;
   mediana: number | null; situacao_dado: string; ultima_atualizacao: string | null; ultima_tentativa_falhou: boolean };
@@ -26,19 +29,36 @@ type Metodo = { versao: string; nome: string; aviso: string; passos: string[]; l
   fontes: { nome: string; url: string }[] };
 type Geo = { features: { properties: { codarea: string }; geometry: { type: string; coordinates: any } }[] };
 
-const C = { navy: "#0f2a4a", azul: "#257de0", borda: "#e2e8f0", muted: "#5b6b80", grade: "#e7e7e7", linha: "#f1f6fd" };
-const CLASSES = [["otimo", "Ótimo"], ["bom", "Bom"], ["suficiente", "Suficiente"], ["regular", "Regular"]] as const;
 // escala sequencial (um só tom) com faixas fixas: a cor não muda de sentido ao trocar o filtro
 const FAIXAS: [number, string, string][] = [[90, "#0f4a96", "90 ou mais"], [80, "#257de0", "80 a 89,9"],
   [70, "#519ced", "70 a 79,9"], [60, "#84b9f3", "60 a 69,9"], [0, "#cce3fd", "Menos de 60"]];
 const SEM_DADO = "#d4d4d4";
 const corDe = (v: number | null | undefined) => v == null ? SEM_DADO : FAIXAS.find(f => v >= f[0])![1];
-const n1 = (v: number | null | undefined) => v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const inteiro = (v: number | null | undefined) => v == null ? "—" : v.toLocaleString("pt-BR");
-const curto = (q: string) => `${q.slice(5)}º/${q.slice(0, 4)}`;
-const erroDe = (e: any) => e?.response?.data?.detail || "Não foi possível concluir. Tente novamente.";
+
+const ABAS = [["ranking", "Ranking"], ["municipio", "Meu município"], ["equipes", "Equipes"]] as const;
 
 export default function RadarAps() {
+  const [url, setUrl] = useSearchParams();
+  const aba = ABAS.some(a => a[0] === url.get("aba")) ? url.get("aba")! : "ranking";
+  const abrir = (nova: string, ine?: string) => { setUrl({ aba: nova, ...(ine && { equipe: ine }) }); window.scrollTo(0, 0); };
+  return (
+    <div>
+      <PageHeader title="Radar APS" Icon={Radar}
+        subtitle="Resultados da Atenção Primária: comparação no Amazonas, situação do município e ficha de cada equipe" />
+      <div style={{ padding: 24, maxWidth: 1320, margin: "0 auto" }}>
+        <nav aria-label="Partes do Radar APS" style={{ display: "flex", gap: 4, flexWrap: "wrap", borderBottom: `1px solid ${C.borda}`, marginBottom: 18 }}>
+          {ABAS.map(([id, nome]) => <button key={id} onClick={() => abrir(id)} aria-current={aba === id ? "page" : undefined}
+            style={{ background: "none", border: "none", borderBottom: `3px solid ${aba === id ? C.azul : "transparent"}`, cursor: "pointer",
+              padding: "10px 14px", fontSize: 14, fontWeight: aba === id ? 700 : 500, color: aba === id ? C.navy : C.muted }}>{nome}</button>)}
+        </nav>
+        {aba === "ranking" ? <Comparacao /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
+          : <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} />}
+      </div>
+    </div>
+  );
+}
+
+function Comparacao() {
   const { ibge } = useMunicipioAtivo();
   const qc = useQueryClient();
   const [quad, setQuad] = useState("");
@@ -66,18 +86,17 @@ export default function RadarAps() {
   const filtrado = !!(porte || regiao);
 
   return (
-    <div>
-      <PageHeader title="Radar APS" Icon={Radar}
-        subtitle="Comparação dos municípios do Amazonas pelos resultados públicos da Atenção Primária"
-        actions={<button style={botao} onClick={() => sinc.mutate()} disabled={sinc.isPending}>
-          <RefreshCw size={14} /> {sinc.isPending ? "Atualizando…" : "Atualizar dados"}</button>} />
-      <div style={{ padding: 24, maxWidth: 1320, margin: "0 auto" }}>
-        <p style={{ margin: "0 0 14px", fontSize: 13.5, color: C.muted }}>
+    <>
+        <div style={{ display: "flex", gap: 16, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", marginBottom: 14 }}>
+        <p style={{ margin: 0, fontSize: 13.5, color: C.muted, flex: "1 1 360px" }}>
           Índice próprio do ERSUS360, de 0 a 100, calculado com as classificações publicadas no SIAPS.
           Não é nota nem ranking do Ministério da Saúde.{" "}
           <button style={linkBtn} onClick={() => setMetodo(v => !v)} aria-expanded={metodo}>
             {metodo ? "Fechar o cálculo" : "Como é calculado"}</button>
         </p>
+        <button style={botao} onClick={() => sinc.mutate()} disabled={sinc.isPending}>
+          <RefreshCw size={14} /> {sinc.isPending ? "Atualizando…" : "Atualizar dados"}</button>
+        </div>
         {metodo && <Metodologia />}
         {sinc.isError && <Aviso>{erroDe(sinc.error)}</Aviso>}
         {sinc.isSuccess && <Aviso ok>Dados atualizados.</Aviso>}
@@ -130,8 +149,7 @@ export default function RadarAps() {
             {d.ultima_atualizacao && ` Atualizado em ${new Date(d.ultima_atualizacao).toLocaleString("pt-BR")}.`}
           </p>
         </>}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -266,36 +284,3 @@ function Metodologia() {
     </Cartao></div>
   );
 }
-
-function Filtro({ rotulo, valor, onChange, opcoes }: { rotulo: string; valor: string; onChange: (v: string) => void; opcoes: Op[] }) {
-  return <label style={{ fontSize: 12.5, color: C.muted, display: "grid", gap: 4, maxWidth: "100%" }}>{rotulo}
-    <select value={valor} onChange={e => onChange(e.target.value)} style={{ padding: "8px 10px", border: `1px solid #c5d0dc`,
-      borderRadius: 8, fontSize: 14, background: "#fff", color: "#191919", maxWidth: "100%" }}>
-      {opcoes.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>;
-}
-function Numero({ rotulo, valor, nota }: { rotulo: string; valor: string; nota: string }) {
-  return <div style={cartao}><div style={{ fontSize: 12.5, color: C.muted }}>{rotulo}</div>
-    <div style={{ fontSize: 28, fontWeight: 700, color: C.navy, lineHeight: 1.3 }}>{valor}</div>
-    <div style={{ fontSize: 12.5, color: C.muted }}>{nota}</div></div>;
-}
-function Cartao({ titulo, children }: { titulo?: string; children: ReactNode }) {
-  return <section style={cartao}>{titulo && <h2 style={{ margin: "0 0 12px", fontSize: 15, color: C.navy }}>{titulo}</h2>}{children}</section>;
-}
-function Aviso({ children, ok }: { children: ReactNode; ok?: boolean }) {
-  return <div role="status" style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13.5,
-    background: ok ? "#e7f6ea" : "#fef3c7", color: ok ? "#006c10" : "#7c4a03" }}>{children}</div>;
-}
-
-const cartao: CSSProperties = { background: "#fff", border: `1px solid ${C.borda}`, borderRadius: 10, padding: 16, minWidth: 0 };
-const th: CSSProperties = { padding: "8px 10px", fontSize: 12, fontWeight: 600, color: C.muted, textAlign: "left" };
-const thD: CSSProperties = { ...th, textAlign: "right" };
-const thFixo: CSSProperties = { ...th, position: "sticky", top: 0, background: "#fff", boxShadow: `0 1px 0 ${C.borda}` };
-const td: CSSProperties = { padding: "8px 10px" };
-const tdD: CSSProperties = { ...td, textAlign: "right" };
-const lista: CSSProperties = { margin: "4px 0 0", paddingLeft: 20, fontSize: 13.5, lineHeight: 1.7 };
-const dicaBox: CSSProperties = { background: "#fff", border: `1px solid ${C.borda}`, borderRadius: 8, padding: "8px 10px",
-  fontSize: 12.5, color: "#191919", boxShadow: "0 4px 14px rgba(15,42,74,.15)" };
-const linkBtn: CSSProperties = { background: "none", border: "none", padding: 0, color: "#1757ac", cursor: "pointer", font: "inherit", textDecoration: "underline", textUnderlineOffset: 2 };
-const botao: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "#1d4ed8", color: "#fff", border: "none",
-  borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-const traco = (cor: string): CSSProperties => ({ display: "inline-block", width: 16, height: 2, background: cor, marginRight: 6, verticalAlign: 4 });
