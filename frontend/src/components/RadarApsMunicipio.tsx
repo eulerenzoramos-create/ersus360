@@ -36,14 +36,14 @@ const COMPONENTE: Record<string, string> = { CVAT: "Vínculo e acompanhamento", 
 const ROTULO: Record<string, string> = Object.fromEntries(CLASSES);
 // cor só reforça o rótulo, que está sempre escrito
 const COR: Record<string, string> = { otimo: "#1d4ed8", bom: "#15803d", suficiente: "#b45309", regular: "#b91c1c" };
-const n2 = (v: number | null | undefined) => v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+export const n2 = (v: number | null | undefined) => v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const data = (v: string | null) => v ? v.slice(0, 10).split("-").reverse().join("/") : "—";
-const mes = (c: string) => { const l = c.replace("-", ""); return `${l.slice(4, 6)}/${l.slice(0, 4)}`; };
+export const mes = (c: string) => { const l = c.replace("-", ""); return `${l.slice(4, 6)}/${l.slice(0, 4)}`; };
 const tabela = { width: "100%", borderCollapse: "collapse", fontSize: 13.5, fontVariantNumeric: "tabular-nums" } as const;
 const borda = { borderTop: `1px solid ${C.borda}` };
 const pequeno = { fontSize: 12.5, color: C.muted } as const;
 
-function Classe({ c }: { c: string | null | undefined }) {
+export function Classe({ c }: { c: string | null | undefined }) {
   if (!c) return <span style={{ color: C.muted }}>Sem classificação</span>;
   return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
     <i style={{ width: 9, height: 9, borderRadius: 9, background: COR[c] ?? "#8a8a8a" }} />{ROTULO[c] ?? c}</span>;
@@ -139,7 +139,7 @@ export function MeuMunicipio({ abrirEquipe }: { abrirEquipe: (ine: string) => vo
   );
 }
 
-export function FichaEquipe({ ine, escolher }: { ine: string | null; escolher: (ine: string) => void }) {
+export function FichaEquipe({ ine, escolher, verVinculo }: { ine: string | null; escolher: (ine: string) => void; verVinculo: (ine: string) => void }) {
   const { ibge } = useMunicipioAtivo();
   const p = useQuery<Painel>({ queryKey: ["radar-aps-painel", ibge, ""], queryFn: () => api.get("/api/radar-aps/painel").then(r => r.data) });
   const atual = ine ?? p.data?.equipes[0]?.ine ?? null;
@@ -156,12 +156,12 @@ export function FichaEquipe({ ine, escolher }: { ine: string | null; escolher: (
       <div style={{ display: "flex" }}><Filtro rotulo="Equipe" valor={atual!} onChange={escolher} opcoes={opcoes} /></div>
       {q.isLoading && <p style={{ color: C.muted }}>Carregando a ficha…</p>}
       {q.isError && <Aviso>{erroDe(q.error)}</Aviso>}
-      {q.data && <Detalhe key={q.data.ine} e={q.data} escolher={escolher} />}
+      {q.data && <Detalhe key={q.data.ine} e={q.data} escolher={escolher} verVinculo={verVinculo} />}
     </div>
   );
 }
 
-function Detalhe({ e, escolher }: { e: Ficha; escolher: (ine: string) => void }) {
+function Detalhe({ e, escolher, verVinculo }: { e: Ficha; escolher: (ine: string) => void; verVinculo: (ine: string) => void }) {
   const liga = (x: { ine: string; nome: string }) => <button key={x.ine} style={{ ...linkBtn, marginRight: 8 }} onClick={() => escolher(x.ine)}>{x.nome}</button>;
   const quads = [...new Set(e.historico.map(h => h.quadrimestre))];
   const em = (q: string, c: string) => e.historico.find(h => h.quadrimestre === q && h.componente === c) ?? null;
@@ -185,7 +185,7 @@ function Detalhe({ e, escolher }: { e: Ficha; escolher: (ine: string) => void })
         <thead><tr><th style={th}>Quadrimestre</th><th style={th}>Vínculo</th><th style={th}>Qualidade</th></tr></thead>
         <tbody>{quads.map(q => <tr key={q} style={borda}><td style={td}>{curto(q)}</td><td style={td}><NotaCelula n={em(q, "CVAT")} /></td>
           <td style={td}><NotaCelula n={em(q, "QUALIDADE")} /></td></tr>)}</tbody></table></div></Cartao>}
-      {e.cvat.length > 0 && <Cartao titulo="Vínculo mês a mês"><div style={{ overflowX: "auto" }}><table style={tabela}>
+      {e.cvat.length > 0 && <Cartao titulo="Vínculo mês a mês"><p style={{ margin: "0 0 8px", fontSize: 13.5 }}><button style={linkBtn} onClick={() => verVinculo(e.ine)}>Ver o cálculo, as causas e a simulação</button></p><div style={{ overflowX: "auto" }}><table style={tabela}>
         <thead><tr><th style={th}>Mês</th><th style={thD}>Cadastradas</th><th style={thD}>Acompanhadas</th><th style={thD}>Vinculadas</th><th style={thD}>Parâmetro</th><th style={thD}>Nota</th></tr></thead>
         <tbody>{e.cvat.map(c => <tr key={c.competencia} style={borda}><td style={td}>{mes(c.competencia)}{c.preliminar && <div style={pequeno}>preliminar</div>}</td>
           <td style={tdD}>{inteiro(c.cadastradas)}</td><td style={tdD}>{inteiro(c.acompanhadas)}</td><td style={tdD}>{inteiro(c.vinculadas)}</td>
@@ -237,6 +237,6 @@ function Componente({ c, quad, fonte }: { c: Ficha["componentes"][number]; quad:
       </tr>)}</tbody></table></div>
     <p style={{ ...pequeno, margin: "10px 0 0" }}>{qualidade
       ? `A nota final é a soma das notas dos indicadores. Resultado não é nota: ele define a classificação, que vira conceito. ${fonte}.`
-      : "Nota e classificação publicadas pelo SIAPS. O cálculo detalhado do vínculo, com simulação, fará parte da próxima entrega do Radar."}</p>
+      : "Nota e classificação publicadas pelo SIAPS."}</p>
   </Cartao>;
 }

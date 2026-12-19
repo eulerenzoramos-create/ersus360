@@ -7,6 +7,7 @@ import { Radar, RefreshCw } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import PageHeader from "../components/PageHeader";
 import { FichaEquipe, MeuMunicipio } from "../components/RadarApsMunicipio";
+import { Vinculo } from "../components/RadarApsVinculo";
 import { Aviso, C, CLASSES, Cartao, Filtro, Numero, botao, curto, dicaBox, erroDe, inteiro, linkBtn, lista, n1, td, tdD, th,
   thD, thFixo, traco, type Op } from "../components/radarApsUi";
 import { api } from "../lib/api";
@@ -35,7 +36,7 @@ const FAIXAS: [number, string, string][] = [[90, "#0f4a96", "90 ou mais"], [80, 
 const SEM_DADO = "#d4d4d4";
 const corDe = (v: number | null | undefined) => v == null ? SEM_DADO : FAIXAS.find(f => v >= f[0])![1];
 
-const ABAS = [["ranking", "Ranking"], ["municipio", "Meu município"], ["equipes", "Equipes"]] as const;
+const ABAS = [["ranking", "Ranking"], ["municipio", "Meu município"], ["equipes", "Equipes"], ["vinculo", "Vínculo"]] as const;
 
 export default function RadarAps() {
   const [url, setUrl] = useSearchParams();
@@ -52,7 +53,9 @@ export default function RadarAps() {
               padding: "10px 14px", fontSize: 14, fontWeight: aba === id ? 700 : 500, color: aba === id ? C.navy : C.muted }}>{nome}</button>)}
         </nav>
         {aba === "ranking" ? <Comparacao /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
-          : <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} />}
+          : aba === "equipes"
+          ? <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} verVinculo={i => abrir("vinculo", i)} />
+          : <Vinculo ine={url.get("equipe")} escolher={i => setUrl({ aba: "vinculo", equipe: i })} />}
       </div>
     </div>
   );
