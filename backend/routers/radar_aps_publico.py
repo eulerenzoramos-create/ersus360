@@ -26,7 +26,7 @@ from services import radar_aps as radar
 from services import radar_aps_coleta as coleta
 from services import radar_aps_nacional as nacional
 
-VALIDADE_S, MAXIMO = 600, 500
+VALIDADE_S, MAXIMO = 600, 60
 _guardado: dict[tuple, tuple[float, dict]] = {}
 
 
@@ -51,7 +51,8 @@ async def _com_memoria(chave: tuple, montar: Callable[[], Awaitable[dict | None]
     r = await montar()
     if r is not None:
         if len(_guardado) >= MAXIMO:
-            _guardado.clear()
+            _guardado.pop(next(iter(_guardado)))                     # sai a mais antiga, e não todas
+        _guardado.pop(chave, None)
         _guardado[chave] = (agora + VALIDADE_S, r)
     return r
 
@@ -89,13 +90,23 @@ async def ranking(
     return await _ranking(db, uf, quadrimestre, recorte, porte, regiao, regiao_saude, macro)
 
 
+async def _quad(quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"), db: AsyncSession = Depends(get_db)) -> str | None:
+    """Só quadrimestre que existe: valor inventado não ocupa a memória nem vira cálculo."""
+    if quadrimestre:
+        async def montar() -> dict:
+            return {"ids": await nacional._quadrimestres(db, coleta.ufs_habilitadas())}
+        if quadrimestre not in (await _com_memoria(("quadrimestres",), montar))["ids"]:
+            raise HTTPException(404, "Sem dados para este quadrimestre")
+    return quadrimestre
+
+
 def _sem_sessao(r: dict, lista: str) -> dict:
     return {**{k: v for k, v in r.items() if k != "meu_municipio"},
             lista: [{k: v for k, v in x.items() if k != "do_usuario"} for x in r[lista]]}
 
 
 @router.get("/estados")
-async def estados(quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+async def estados(quadrimestre: Optional[str] = Depends(_quad),
                   recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
                   db: AsyncSession = Depends(get_db)):
     async def montar() -> dict:
@@ -105,7 +116,7 @@ async def estados(quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-
 
 @router.get("/nacional")
 async def nacional_municipios(
-    quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+    quadrimestre: Optional[str] = Depends(_quad),
     recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
     porte: Optional[Literal["ate20", "ate50", "ate100", "acima100"]] = None,
     regiao_pais: Optional[Literal["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"]] = None,
@@ -113,7 +124,9 @@ async def nacional_municipios(
     db: AsyncSession = Depends(get_db)):
     async def montar() -> dict:
         return _sem_sessao(await nacional.municipios(db, "", quadrimestre, recorte, porte, regiao_pais, busca, pagina), "municipios")
-    return await _com_memoria(("nacional", quadrimestre, recorte, porte, regiao_pais, busca, pagina), montar)
+    if busca or pagina > 3:                                          # quase nunca se repetem: não tomam o lugar das telas mais vistas
+        return await montar()
+    return await _com_memoria(("nacional", quadrimestre, recorte, porte, regiao_pais, pagina), montar)
 
 
 @router.get("/municipio/{mun}")

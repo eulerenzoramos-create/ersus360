@@ -233,3 +233,29 @@ def test_word_tem_pagina_deitada_e_texto_protegido():
     w = docx.Document(io.BytesIO(saida.gerar(_doc(), "docx")))
     assert [s.page_width > s.page_height for s in w.sections] == [False, True]
     assert "Olá & <b>" in [p.text for p in w.paragraphs] and w.tables[0].cell(1, 1).text == "1.234,50"
+
+
+@pytest.mark.parametrize("formato", ["docx", "pdf", "xlsx"])
+def test_texto_colado_do_word_e_celula_longa(formato):
+    """Caractere de controle recusado pelo Word e pelo Excel, e linha de tabela maior que a página no PDF."""
+    if formato == "docx":
+        pytest.importorskip("docx")
+    d = saida.Documento("T\x07", "s", [saida.Secao("x", ["um\x0bdois\x00"], paisagem=True, tabela=saida.Tabela(
+        list("abcdefgh"), [["palavra\x0b " * 450] * 8, [1, 2.5, None, True, "=1", "", "a", "b"]]))], "r")
+    assert len(saida.gerar(d, formato)) > 1000
+    assert saida._limpo("um\x0bdois\x00") == "um\ndois" and saida._limpo([1, None, 2.5]) == [1, None, 2.5]
+
+
+async def test_equipe_que_o_simulador_nao_detalha_e_avisada(ambiente, monkeypatch):
+    c, S, mid = ambiente["client"], ambiente["Session"], ambiente["ids"]["apui"]
+    await _semear(S, mid, monkeypatch)
+    original = fin.sim.simular
+
+    async def com_eap(*a, **k):
+        s = await original(*a, **k)
+        s["por_equipe"].append({"ine": "0000000009", "equipe": "EAP FICTICIA", "tipo": "eAP", "pagamento_ok": True})
+        return s
+    h = _h(await _token(c, GESTOR))
+    assert (await c.get("/api/radar-aps/financeiro", headers=h)).json()["sem_detalhe"] == []
+    monkeypatch.setattr(fin.sim, "simular", com_eap)
+    assert (await c.get("/api/radar-aps/financeiro", headers=h)).json()["sem_detalhe"] == ["EAP FICTICIA (eAP)"]

@@ -19,7 +19,8 @@ from services import radar_aps_coleta as coleta
 from services.siaps_publico import rotulo_quadrimestre
 
 POR_PAGINA = 50
-_memoria: dict[tuple, dict] = {}      # cálculo por quadrimestre e recorte; a chave muda a cada coleta
+CAMPOS = tuple(radar.calcular([]))
+_memoria: dict[tuple, dict] = {}      # cálculo por quadrimestre e recorte, só da coleta mais recente
 
 
 def _sem_acento(t: str) -> str:
@@ -32,22 +33,28 @@ async def _quadrimestres(db: AsyncSession, ufs: list[str]) -> list[str]:
 
 
 async def _calculado(db: AsyncSession, ufs: list[str], quad: str, recorte: str) -> dict:
-    """{municipios: {ibge6: (uf, contagens e índice)}, estados: {uf: contagens e índice}}"""
+    """{municipios: {ibge6: (uf, valores na ordem de CAMPOS)}, estados: {uf: contagens e índice}}. Tupla porque são 5.571 por cálculo."""
     versao = (await db.execute(select(func.max(RadarApsColeta.id)).where(RadarApsColeta.sucesso.is_(True)))).scalar()
     chave = (id(db.get_bind()), versao, tuple(ufs), quad, recorte)
     if chave in _memoria:
         return _memoria[chave]
+    for velha in [k for k in _memoria if k[:3] != chave[:3]]:
+        del _memoria[velha]
     muns, soma = {}, {}
     for uf, ibge6, comp in await db.execute(select(
             RadarApsResultado.uf, RadarApsResultado.ibge6, RadarApsResultado.componentes).where(
             RadarApsResultado.uf.in_(ufs), RadarApsResultado.quadrimestre == quad, RadarApsResultado.ativa.is_(True))):
-        muns[ibge6] = (uf, radar.calcular(comp, recorte))
+        muns[ibge6] = (uf, tuple(radar.calcular(comp, recorte).values()))
         soma.setdefault(uf, []).extend(comp)
     r = {"municipios": muns, "estados": {uf: radar.calcular(c, recorte) for uf, c in soma.items()}}
-    if len(_memoria) >= 30:
-        _memoria.clear()
+    if len(_memoria) >= 10:                      # cada cálculo do país ocupa alguns MB e leva menos de 0,1 s
+        _memoria.pop(next(iter(_memoria)))
     _memoria[chave] = r
     return r
+
+
+def _indice(valores: tuple) -> float | None:
+    return valores[CAMPOS.index("indice")]
 
 
 async def _base(db: AsyncSession, quadrimestre: str | None, recorte: str) -> tuple[dict, list[str], dict, dict]:
@@ -72,8 +79,8 @@ async def estados(db: AsyncSession, uf_sessao: str = "", quadrimestre: str | Non
         RadarApsMunicipio.uf))).tuples().all())
     por_uf: dict[str, list[float]] = {}
     for uf, c in atual["municipios"].values():
-        if c["indice"] is not None:
-            por_uf.setdefault(uf, []).append(c["indice"])
+        if _indice(c) is not None:
+            por_uf.setdefault(uf, []).append(_indice(c))
     pos = radar.posicoes({u: c["indice"] for u, c in atual["estados"].items()})
     pos_ant = radar.posicoes({u: c["indice"] for u, c in ant["estados"].items()})
     linhas = [{"uf": u, "nome": coleta.NOME_UF[u], "regiao": regiao.get(u), **c, "posicao": pos.get(u),
@@ -95,15 +102,16 @@ async def municipios(db: AsyncSession, ibge_sessao: str = "", quadrimestre: str 
         RadarApsMunicipio.regiao, RadarApsMunicipio.populacao).where(RadarApsMunicipio.uf.in_(ufs)))).all()
     grupo = [m for m in muns if (not porte or radar.porte(m.populacao) == porte)
              and (not regiao_pais or m.regiao == regiao_pais)]
-    nada = (None, radar.calcular([], recorte))
-    ind = {m.ibge6: atual["municipios"].get(m.ibge6, nada)[1] for m in grupo}
+    nada = (None, tuple(radar.calcular([], recorte).values()))
+    ind = {m.ibge6: dict(zip(CAMPOS, atual["municipios"].get(m.ibge6, nada)[1])) for m in grupo}
+    ind_ant = {m.ibge6: _indice(ant["municipios"].get(m.ibge6, nada)[1]) for m in grupo}
     pos = radar.posicoes({k: v["indice"] for k, v in ind.items()})
-    pos_ant = radar.posicoes({m.ibge6: ant["municipios"].get(m.ibge6, nada)[1]["indice"] for m in grupo})
+    pos_ant = radar.posicoes(ind_ant)
 
     def linha(m) -> dict:
         return {"ibge": m.ibge7, "nome": m.nome, "uf": m.uf, "populacao": m.populacao, **ind[m.ibge6],
                 "posicao": pos.get(m.ibge6), "posicao_anterior": pos_ant.get(m.ibge6),
-                "indice_anterior": ant["municipios"].get(m.ibge6, nada)[1]["indice"], "do_usuario": m.ibge7 == ibge_sessao}
+                "indice_anterior": ind_ant[m.ibge6], "do_usuario": m.ibge7 == ibge_sessao}
 
     termo = _sem_acento((busca or "").strip())
     achados = [m for m in grupo if termo in _sem_acento(m.nome)] if termo else grupo

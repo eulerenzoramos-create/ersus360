@@ -127,12 +127,12 @@ async def test_calculo_guardado_muda_com_nova_coleta(ambiente, monkeypatch):
     async with S() as db:
         await coleta.sincronizar_uf(db, "AM", forcar=True)
         await nacional.estados(db)
-        antes = len(nacional._memoria)
+        antes = set(nacional._memoria)
         await nacional.estados(db)
-        assert len(nacional._memoria) == antes
+        assert set(nacional._memoria) == antes
         await coleta.sincronizar_uf(db, "AM", forcar=True)
         await nacional.estados(db)
-        assert len(nacional._memoria) > antes
+        assert nacional._memoria and not antes & set(nacional._memoria)                  # só fica o cálculo da coleta nova
 
 
 async def test_publico_sem_marca_de_sessao(ambiente, monkeypatch):
@@ -147,5 +147,29 @@ async def test_publico_sem_marca_de_sessao(ambiente, monkeypatch):
     for rota in ("estados", "nacional"):
         r = await c.get(f"/api/publico/radar-aps/{rota}")
         assert r.status_code == 200 and "do_usuario" not in r.text and "meu_municipio" not in r.text
-    for ruim in ("ranking?macro=9999", "ranking?regiao_saude=9999"):
+    for ruim in ("ranking?macro=9999", "ranking?regiao_saude=9999", "estados?quadrimestre=1999Q1", "nacional?quadrimestre=1999Q1"):
         assert (await c.get(f"/api/publico/radar-aps/{ruim}")).status_code == 404
+    ids = [x["id"] for x in (await c.get("/api/publico/radar-aps/nacional")).json()["quadrimestres"]]
+    assert (await c.get(f"/api/publico/radar-aps/nacional?quadrimestre={ids[-1]}")).json()["quadrimestre"] == ids[-1]
+    guardadas = len(publico._guardado)
+    assert (await c.get("/api/publico/radar-aps/nacional?busca=apui")).json()["encontrados"] == 1
+    assert len(publico._guardado) == guardadas                                                            # busca não ocupa a memória
+
+
+async def test_duas_coletas_ao_mesmo_tempo(ambiente, monkeypatch):
+    """Botão e rotina diária juntos: a segunda desiste sem erro e sem desfazer a primeira."""
+    S = ambiente["Session"]
+    _fontes(monkeypatch)
+    original = coleta._guardar
+
+    async def com_concorrente(db, uf, quad, por_mun, resumo):
+        await original(db, uf, quad, por_mun, resumo)
+        ibge6 = next(iter(por_mun))
+        db.add(RadarApsResultado(ibge6=ibge6, uf=uf, quadrimestre=quad, componentes=[], indicadores=[], dimensoes=[], hash="y", versao=1))
+    async with S() as db:
+        await coleta.sincronizar_uf(db, "AM", forcar=True)
+        n = (await db.execute(select(func.count()).select_from(RadarApsResultado))).scalar()
+        monkeypatch.setattr(coleta, "_guardar", com_concorrente)
+        with pytest.raises(coleta.ColetaRecente):
+            await coleta.sincronizar_uf(db, "AM", forcar=True)
+        assert (await db.execute(select(func.count()).select_from(RadarApsResultado))).scalar() == n

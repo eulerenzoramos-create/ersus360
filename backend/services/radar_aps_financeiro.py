@@ -19,6 +19,7 @@ from services.egestor_pagamento import _parcela_rotulo
 COMP = {"vinculo": "Vínculo e acompanhamento", "qualidade": "Qualidade", "fixo": "Componente fixo", "custeio": "Custeio",
         "atendimento_remoto": "Atendimento remoto"}
 COMPONENTES_POR_TIPO = {"eSF": 2, "eSFR": 2, "eSB": 1, "eMulti": 1}
+SEM_DETALHE = ("eAP", "eCR", "eAPP")          # o Simulador ainda não separa o valor destas equipes
 
 
 def _r(v: float) -> float:
@@ -146,6 +147,7 @@ async def painel(db: AsyncSession, municipio_id: int, parcela: str | None = None
             proj("Sem a regra de transição", _r(previsto + trans), "Cada equipe avaliada paga pela própria classificação. Ainda sem data confirmada."),
             proj("Máximo das equipes pagas", _r(recorrente + ganho), "Todas as equipes pagas hoje em Ótimo. Não inclui equipe nova nem fim de descontos.")],
         "fora_do_maximo": fora,
+        "sem_detalhe": [f"{l['equipe'] or l['ine']} ({l['tipo']})" for l in s["por_equipe"] if l["tipo"] in SEM_DETALHE and l["pagamento_ok"]],
         "sem_classificacao": [e["nome"] or e["ine"] for e in pagas if e["pela_classificacao"] is None], "equipes": eqs, "riscos": _riscos(eqs, planos, desconto, await cnes_validacao.montar(db, municipio_id)),
         "historico": await _historico(db, municipio_id),
         "conferencia": [{"componente": r["rotulo"], "equipes": r["equipes_pagas"], "pago": r["pago"], "pela_norma": r["esperado"],

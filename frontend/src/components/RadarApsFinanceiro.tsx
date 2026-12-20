@@ -13,7 +13,7 @@ type Equipe = { ine: string; nome: string | null; tipo: string; pagamento_ok: bo
 type Painel = { situacao_dado: string; parcela: string; parcela_rotulo: string; parcelas: { nu_parcela: string; rotulo: string }[]; avaliacao: string | null;
   municipio: { pago: number; desconto: number; implantacao: number; recorrente: number; equipes_pago: number; outros_pago: number };
   cenarios: { nome: string; mensal: number; quadrimestre: number; ano: number; diferenca: number; explica: string }[];
-  fora_do_maximo: string[]; sem_classificacao: string[]; equipes: Equipe[];
+  fora_do_maximo: string[]; sem_detalhe: string[]; sem_classificacao: string[]; equipes: Equipe[];
   riscos: { motivo: string; equipe: string; ine: string | null; valor: number | null; natureza: string; detalhe: string; fonte: string }[];
   historico: { parcela: string; rotulo: string; integral: number; ajuste: number; desconto: number; implantacao: number; pago: number }[];
   conferencia: { componente: string; equipes: number; pago: number; pela_norma: number | null; regra: string; situacao: string; norma: string | null }[]; lacunas: string[] };
@@ -81,7 +81,7 @@ export function Financeiro() {
             <td style={tdD}>{brl(e.pago)}</td><td style={tdD}>{brl(e.previsto)}</td><td style={tdD}>{brl(e.pela_classificacao)}</td><td style={tdD}>{brl(e.maximo)}</td></tr>)}
         </Tabela>
         <p style={{ margin: "12px 0 0", fontSize: 13.5, color: C.muted }}>Pago antes de descontos. O e-Gestor publica o total por componente; o valor da equipe segue a regra de pagamento identificada abaixo.
-          ACS, per capita e demais programas somam {brl(m.outros_pago)} e não dependem destas classificações.</p>
+          ACS, per capita e demais programas somam {brl(m.outros_pago)}{d.sem_detalhe.length ? `. Esse valor inclui ${d.sem_detalhe.join(", ")}: o sistema ainda não separa o pagamento dessas equipes, e elas ficam fora das projeções.` : " e não dependem destas classificações."}</p>
       </Cartao>
       {eq && <div id="simular-equipe"><Simulacao key={eq.ine} e={eq} equipes={simulaveis} escolher={setIne} /></div>}
       <Cartao titulo="Conferência com as portarias">

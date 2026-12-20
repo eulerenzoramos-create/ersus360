@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from xml.sax.saxutils import escape
 
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -180,7 +181,7 @@ def pdf(d: Documento) -> bytes:
             larg = A4[1] if deitada else A4[0]
             larg -= 2 * margem(larg)
             tb = Table([[Paragraph(f"<b>{t(c)}</b>", cel) for c in x.tabela.colunas]] + [[Paragraph(t(v), cel) for v in ln] for ln in x.tabela.linhas],
-                       repeatRows=1, colWidths=[larg * p for p in _pesos(x.tabela)])
+                       repeatRows=1, splitInRow=1, colWidths=[larg * p for p in _pesos(x.tabela)])
             tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2e8f0")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                     ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#94a3b8")),
                                     ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
@@ -252,5 +253,16 @@ def xlsx(d: Documento) -> bytes:
     return buf.getvalue()
 
 
+def _limpo(v):
+    """Texto colado do Word traz caracteres de controle que o Word e o Excel recusam: quebra vira linha nova, o resto sai."""
+    if isinstance(v, str):
+        return re.sub(r"[\x00-\x08\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", re.sub(r"[\x0b\x0c]", "\n", v))
+    if isinstance(v, (list, tuple)):
+        return [_limpo(x) for x in v]
+    if is_dataclass(v):
+        return replace(v, **{f.name: _limpo(getattr(v, f.name)) for f in fields(v)})
+    return v
+
+
 def gerar(d: Documento, formato: str) -> bytes:
-    return {"docx": docx, "pdf": pdf, "xlsx": xlsx}[formato](d)
+    return {"docx": docx, "pdf": pdf, "xlsx": xlsx}[formato](_limpo(d))

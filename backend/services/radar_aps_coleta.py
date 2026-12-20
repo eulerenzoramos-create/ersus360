@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 import httpx
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.radar_aps import RadarApsColeta, RadarApsMalha, RadarApsMunicipio, RadarApsRegiaoSaude, RadarApsResultado
@@ -214,6 +215,14 @@ async def sincronizar_uf(db: AsyncSession, uf: str, forcar: bool = False, interv
                 raise ColetaIndisponivel("SIAPS respondeu sem nenhum resultado para a UF")
             await _malha(client, db, uf)
             await _regioes_saude(client, db, uf)
+        fim = datetime.utcnow()
+        db.add(RadarApsColeta(uf=uf, iniciado_em=inicio, concluido_em=fim, sucesso=True,
+                              duracao_s=(fim - inicio).total_seconds(), resumo=resumo))
+        await db.commit()
+    except IntegrityError as e:          # botão e rotina diária ao mesmo tempo: vale a coleta que gravou primeiro
+        await db.rollback()
+        logger.warning("Radar APS: gravação simultânea em %s: %s", uf, e.orig)
+        raise ColetaRecente("Outra atualização deste estado terminou agora.") from e
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, ColetaIndisponivel) as e:
         await db.rollback()
         fim = datetime.utcnow()
@@ -221,8 +230,4 @@ async def sincronizar_uf(db: AsyncSession, uf: str, forcar: bool = False, interv
                               duracao_s=(fim - inicio).total_seconds(), erro=f"{type(e).__name__}: {e}"[:1000]))
         await db.commit()
         raise ColetaIndisponivel("Fonte pública (SIAPS ou IBGE) indisponível. Os dados anteriores foram mantidos.") from e
-    fim = datetime.utcnow()
-    db.add(RadarApsColeta(uf=uf, iniciado_em=inicio, concluido_em=fim, sucesso=True,
-                          duracao_s=(fim - inicio).total_seconds(), resumo=resumo))
-    await db.commit()
     return resumo
