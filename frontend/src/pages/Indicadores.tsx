@@ -1,5 +1,6 @@
 // src/pages/Indicadores.tsx
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiIndicadores, type Indicador } from "../lib/api";
 import { Plus, Pencil, Trash2, Check, X } from "lucide-react";
@@ -33,10 +34,12 @@ export default function Indicadores() {
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  const { data: indicadores = [], isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["indicadores"],
     queryFn: () => apiIndicadores.list(),
   });
+  // sem a rota no servidor, a resposta é um aviso (objeto), e não a lista
+  const indicadores: Indicador[] = Array.isArray(data) ? data : [];
 
   const mutCreate = useMutation({
     mutationFn: apiIndicadores.create,
@@ -71,12 +74,14 @@ export default function Indicadores() {
     ? Math.round(indicadores.reduce((s, i) => s + i.valor_alcancado, 0) / indicadores.length)
     : 0;
 
-  if (!isLoading && !indicadores) return (
-    <div style={{ padding: 24 }}>
+  if (!isLoading && !Array.isArray(data)) return (
+    <div style={{ padding: 24, display: "grid", gap: 16, justifyItems: "center" }}>
       <NaoDisponivelBanner
-        titulo="Indicadores indisponiveis"
-        nota="Dados nao disponiveis — integracao pendente de configuracao no Railway."
+        titulo="Cadastro manual de indicadores desativado"
+        nota="Os resultados oficiais do SIAPS, por equipe, estão em Indicadores APS."
+        rodape={null}
       />
+      <Link to="/indicadores-aps" style={{ color: "#1757ac", fontSize: 14 }}>Abrir Indicadores APS</Link>
     </div>
   );
 
