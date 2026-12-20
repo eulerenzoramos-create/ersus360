@@ -1,0 +1,27 @@
+/* Cabeçalho comum no celular (mesmo limite do menu lateral em Sidebar.tsx).
+   Acima de 768px nada aqui se aplica: a aparência do computador vem dos
+   estilos inline de App.tsx, por isso os !important. */
+@media (max-width: 768px) {
+  .cab-so-computador { display: none !important; }
+
+  .cab { padding: 0 10px !important; gap: 8px !important; }
+  .cab-logo { flex-shrink: 0; }
+  .cab-acoes { gap: 4px !important; flex-shrink: 0; }
+
+  /* O município ocupa o espaço que sobra e abrevia nomes longos;
+     nome completo, IBGE e troca de município ficam no menu do usuário. */
+  .cab-municipio { flex: 0 1 auto; min-width: 0; padding: 6px 8px !important; gap: 6px !important; }
+  .cab-municipio > svg, .cab-municipio > img { flex-shrink: 0; }
+  .cab-municipio-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .cab-online { padding: 4px !important; background: none !important; border: none !important; }
+  .cab-pdf { padding: 6px 9px !important; }
+  .cab-usuario { padding: 4px !important; }
+
+  /* Painéis abertos pelo cabeçalho: cabem na largura da tela */
+  .cab-alertas-painel {
+    position: fixed !important; top: 60px !important; left: 10px !important; right: 10px !important;
+    width: auto !important; max-height: calc(100vh - 76px) !important;
+  }
+  .cab-pdf-modal { width: calc(100vw - 24px) !important; max-width: 420px; padding: 20px !important; max-height: calc(100vh - 24px); overflow-y: auto; }
+}

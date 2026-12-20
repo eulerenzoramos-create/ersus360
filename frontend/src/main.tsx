@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles/tokens.css";
 import "./styles/tailwind.css";
+import "./styles/cabecalho.css";
 import App from "./App";
 import { instalarFetchAutenticado } from "./lib/sessao";
 

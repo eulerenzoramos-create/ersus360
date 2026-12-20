@@ -69,7 +69,7 @@ export function SinoAlertas() {
             style={{ position: "fixed", inset: 0, zIndex: 999 }}
             onClick={() => setAberto(false)}
           />
-          <div style={{
+          <div className="cab-alertas-painel" style={{
             position: "absolute",
             top: "calc(100% + 6px)",
             right: 0,
