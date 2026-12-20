@@ -58,11 +58,11 @@ async def _com_memoria(chave: tuple, montar: Callable[[], Awaitable[dict | None]
 
 
 def _uf(uf: Optional[str] = Query(None, pattern="^[A-Z]{2}$")) -> str:
-    """Só estados habilitados; sem escolha, o primeiro."""
+    """Só estados habilitados; sem escolha, o Amazonas (piloto) ou o primeiro."""
     ufs = coleta.ufs_habilitadas()
     if not ufs or (uf and uf not in ufs):
         raise HTTPException(404, "Estado ainda não disponível no Radar APS")
-    return uf or ufs[0]
+    return uf or ("AM" if "AM" in ufs else ufs[0])
 
 
 async def _ranking(db: AsyncSession, uf: str, quad: str | None, recorte: str, porte: str | None, regiao: str | None,

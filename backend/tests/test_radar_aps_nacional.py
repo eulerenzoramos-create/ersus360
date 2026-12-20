@@ -173,3 +173,10 @@ async def test_duas_coletas_ao_mesmo_tempo(ambiente, monkeypatch):
         with pytest.raises(coleta.ColetaRecente):
             await coleta.sincronizar_uf(db, "AM", forcar=True)
         assert (await db.execute(select(func.count()).select_from(RadarApsResultado))).scalar() == n
+
+
+def test_pagina_publica_abre_no_estado_piloto(monkeypatch):
+    monkeypatch.setenv("RADAR_APS_UFS", "BR")
+    assert publico._uf(None) == "AM" and publico._uf("RR") == "RR"
+    monkeypatch.setenv("RADAR_APS_UFS", "RR,RO")
+    assert publico._uf(None) == "RR"
