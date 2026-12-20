@@ -56,6 +56,7 @@ export function Auditoria({ abrirEquipe }: { abrirEquipe: (ine: string) => void 
             <div key={t}><dt style={{ fontSize: 12.5, color: C.muted }}>{t}</dt><dd style={{ margin: 0 }}>{v}</dd></div>)}
         </dl>
       </section>)}
+      <Conferencia />
       <Cartao titulo="O que foi verificado">
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead><tr><th style={th}>Verificação</th><th style={th}>Resultado</th></tr></thead>
@@ -67,4 +68,23 @@ export function Auditoria({ abrirEquipe }: { abrirEquipe: (ine: string) => void 
       </Cartao>
     </div>
   );
+}
+
+type Item = { id: string; nome: string; situacao: "confere" | "diverge" | "sem_dado"; resultado: string; divergencias: string[] };
+const SITUACAO = { confere: ["Confere", "#15803d"], diverge: ["Diverge", "#b91c1c"], sem_dado: ["Sem dado", "#5b6b80"] } as const;
+
+/** Confronto entre as fontes oficiais: mostra se dá para confiar nos números do município. */
+function Conferencia() {
+  const { ibge } = useMunicipioAtivo();
+  const q = useQuery<{ itens: Item[] }>({ queryKey: ["radar-aps-conferencia", ibge], queryFn: () => api.get("/api/radar-aps/conferencia").then(r => r.data) });
+  return <Cartao titulo="Conferência dos dados">
+    <p style={{ margin: "0 0 10px", fontSize: 13.5, color: C.muted }}>Compara as fontes oficiais entre si e com os cálculos do ERSUS360.</p>
+    {q.isLoading && <p style={{ margin: 0, color: C.muted }}>Comparando as fontes…</p>}
+    {q.isError && <Aviso>{erroDe(q.error)}</Aviso>}
+    {q.data?.itens.map(i => <div key={i.id} style={{ borderTop: `1px solid ${C.borda}`, padding: "10px 0", fontSize: 13.5 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "space-between" }}><b>{i.nome}</b>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i style={{ width: 9, height: 9, borderRadius: 9, background: SITUACAO[i.situacao][1] }} />{SITUACAO[i.situacao][0]}</span></div>
+      <div style={{ color: C.muted }}>{i.resultado}</div>
+      {i.divergencias.length > 0 && <ul style={lista}>{i.divergencias.map(x => <li key={x}>{x}</li>)}</ul>}</div>)}
+  </Cartao>;
 }

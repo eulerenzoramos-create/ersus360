@@ -106,7 +106,8 @@ async def ranking(db: AsyncSession, uf: str, ibge_sessao: str, quadrimestre: str
                   recorte: str = "geral", filtro_porte: str | None = None, regiao: str | None = None) -> dict:
     res = await _resultados(db, uf)
     quads = sorted(res, reverse=True)
-    base = {"uf": uf, "recorte": recorte, "recortes": [{"id": k, "nome": v[0]} for k, v in RECORTES.items()],
+    base = {"uf": uf, "uf_nome": coleta.NOME_UF.get(uf, uf),
+            "ufs": [{"id": u, "nome": coleta.NOME_UF[u]} for u in coleta.ufs_habilitadas()], "recorte": recorte, "recortes": [{"id": k, "nome": v[0]} for k, v in RECORTES.items()],
             "portes": [{"id": k, "nome": v[0]} for k, v in PORTES.items()],
             "quadrimestres": [{"id": q, "nome": rotulo_quadrimestre(q)} for q in quads],
             "metodologia_versao": VERSAO_METODOLOGIA, **await _situacao(db, uf)}

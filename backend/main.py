@@ -463,6 +463,8 @@ from routers.siaps_publico import router as siaps_publico_router, router_ia as s
 app.include_router(siaps_publico_router)
 app.include_router(siaps_ia_router)
 from routers.radar_aps import router as radar_aps_router
+from routers.radar_aps_publico import router as radar_aps_publico_router
+app.include_router(radar_aps_publico_router)   # sem login; desligado até RADAR_APS_PUBLICO=1
 app.include_router(radar_aps_router)   # Radar APS — comparação pública entre municípios
 from routers.fns_portarias_ia import router as fns_portarias_ia_router  # noqa: E402
 app.include_router(fns_portarias_ia_router)

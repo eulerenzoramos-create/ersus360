@@ -11,6 +11,7 @@ Router: Radar APS — comparação entre municípios com dados públicos e agreg
   GET  /api/radar-aps/vinculo/{ine}/simular   simulação livre, nada é gravado (área restrita)
   GET  /api/radar-aps/bucal              produção, dentistas e registros da saúde bucal (área restrita)
   GET  /api/radar-aps/auditoria          alertas automáticos do município (área restrita)
+  GET  /api/radar-aps/conferencia        confronto entre as fontes oficiais do município (área restrita)
   GET  /api/radar-aps/financeiro         pago, previsto, máximo e recursos em risco (área restrita)
   GET  /api/radar-aps/plano              ações do município; /plano/sugestoes traz as sugeridas pela auditoria (área restrita)
   POST /api/radar-aps/plano              cria ações; PUT e DELETE /plano/{id} e POST /plano/{id}/acompanhamento (perfil de edição)
@@ -18,7 +19,7 @@ Router: Radar APS — comparação entre municípios com dados públicos e agreg
   GET  /api/radar-aps/documentos         documentos disponíveis; POST gera em Word, PDF ou Excel (área restrita)
   POST /api/radar-aps/sincronizar        consulta as fontes públicas agora
 
-Exige login e município na sessão. Ranking, município e malha trazem outros municípios de propósito: é dado público do SIAPS
+Exige login e município na sessão (a área pública é outro router: radar_aps_publico). Ranking, município e malha trazem outros municípios de propósito: é dado público do SIAPS
 e do IBGE (mesmo padrão `mun` do comparativo da Vigilância). Eles leem só as tabelas
 radar_aps_*. As rotas de área restrita leem dados internos e usam sempre o município da sessão.
 """
@@ -39,6 +40,7 @@ from services import radar_aps as radar
 from services import radar_aps_auditoria as auditoria_aps
 from services import radar_aps_bucal as bucal_aps
 from services import radar_aps_coleta as coleta
+from services import radar_aps_conferencia as conferencia_aps
 from services import radar_aps_documentos as documentos_aps
 from services import radar_aps_financeiro as financeiro_aps
 from services import radar_aps_painel as interno
@@ -50,7 +52,14 @@ from tenancy.escopo import SessaoMunicipal, garantir_do_municipio
 
 router = APIRouter(prefix="/api/radar-aps", tags=["Radar APS"])
 
-UF = Query("AM", pattern="^[A-Z]{2}$")
+
+def _uf_do_radar(current: SessaoMunicipal, uf: Optional[str] = Query(None, pattern="^[A-Z]{2}$")) -> str:
+    """Sem escolha, o estado do município da sessão; se ele ainda não foi habilitado, o primeiro do Radar."""
+    ufs = coleta.ufs_habilitadas() or ["AM"]
+    return uf or (current.municipio_uf if current.municipio_uf in ufs else ufs[0])
+
+
+UF = Depends(_uf_do_radar)
 
 
 @router.get("/ranking")
@@ -134,6 +143,11 @@ async def bucal(current: SessaoMunicipal, treinamento: Optional[str] = Query(Non
 @router.get("/auditoria")
 async def auditoria(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
     return await auditoria_aps.painel(db, current.municipio_id, current.municipio_ibge)
+
+
+@router.get("/conferencia")
+async def conferencia(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
+    return await conferencia_aps.painel(db, current.municipio_id, current.municipio_ibge)
 
 
 @router.get("/financeiro")
