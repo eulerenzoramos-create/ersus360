@@ -190,7 +190,7 @@ def test_radar_so_le_tabelas_publicas():
     """Trava: o Radar mostra outros municípios, então não pode importar modelo com dado interno."""
     import re
     raiz = Path(__file__).resolve().parent.parent
-    for arq in ("services/radar_aps.py", "services/radar_aps_coleta.py", "routers/radar_aps.py"):
+    for arq in ("services/radar_aps.py", "services/radar_aps_coleta.py", "services/radar_aps_nacional.py", "routers/radar_aps_publico.py", "routers/radar_aps.py"):
         modelos = set(re.findall(r"from models\.(\w+)", (raiz / arq).read_text(encoding="utf-8")))
         assert modelos <= {"radar_aps"}, (arq, modelos)
     from models import radar_aps as m

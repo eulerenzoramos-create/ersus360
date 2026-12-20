@@ -56,7 +56,7 @@ ROTAS_PUBLICAS = {
 
 # Área pública: só leitura, só dado agregado já publicado por fonte oficial (routers/radar_aps_publico.py).
 # Só estas rotas exatas, e só GET: qualquer outro caminho sob /api/publico continua exigindo login.
-ROTA_ABERTA = re.compile(r"/api/publico/radar-aps/(ranking|malha|metodologia|municipio/\d{7})")
+ROTA_ABERTA = re.compile(r"/api/publico/radar-aps/(ranking|estados|nacional|malha|metodologia|municipio/\d{7})")
 
 # Rotas que exigem login mas não um município selecionado.
 PREFIXOS_SEM_MUNICIPIO = (

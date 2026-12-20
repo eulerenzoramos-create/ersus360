@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../lib/api";
+import { EntreEstados, TodosMunicipios } from "./RadarApsNacional";
 import { Aviso, C, CLASSES, Cartao, Filtro, Numero, botao, curto, dicaBox, erroDe, inteiro, linkBtn, lista, n1, td, tdD, th,
   thD, thFixo, traco, type Op } from "./radarApsUi";
 
@@ -14,12 +15,12 @@ type Mun = Cont & { ibge: string; nome: string; regiao_imediata: string | null; 
   populacao_ano: number | null; avaliacoes: number; indice: number | null; posicao: number | null;
   posicao_uf: number | null; indice_anterior: number | null; posicao_uf_anterior: number | null; do_usuario: boolean };
 type Ranking = { uf: string; uf_nome: string; ufs: Op[]; recortes: Op[]; portes: Op[]; quadrimestres: Op[]; quadrimestre: string | null;
-  quadrimestre_anterior: string | null; regioes: string[]; municipios: Mun[]; total_uf: number; avaliados_uf: number;
+  quadrimestre_anterior: string | null; regioes: string[]; macros: Op[]; regioes_saude: (Op & { macro: string })[]; municipios: Mun[]; total_uf: number; avaliados_uf: number;
   mediana: number | null; situacao_dado: string; ultima_atualizacao: string | null; ultima_tentativa_falhou: boolean };
 type Hist = { quadrimestre: string; nome: string; recortes: Record<string, Cont & { indice: number | null;
   posicao_uf: number | null; avaliados_uf: number; mediana_uf: number | null; avaliacoes: number }> };
 type Ind = Cont & { co: number; nome: string; equipe: string };
-type Detalhe = { ibge: string; nome: string; populacao: number | null; populacao_ano: number | null;
+type Detalhe = { ibge: string; nome: string; regiao_saude: string | null; macrorregiao: string | null; populacao: number | null; populacao_ano: number | null;
   historico: Hist[]; quadrimestre: string | null; indicadores: Ind[]; dimensoes: Ind[] };
 type Metodo = { versao: string; nome: string; aviso: string; passos: string[]; limites: string[];
   escalas: { componente: string; equipe: string; pontos: Cont; valores: Cont; norma: string }[];
@@ -41,10 +42,14 @@ export function Comparacao({ ibge }: { ibge?: string }) {
   const [recorte, setRecorte] = useState("geral");
   const [porte, setPorte] = useState("");
   const [regiao, setRegiao] = useState("");
+  const [macro, setMacro] = useState("");
+  const [saude, setSaude] = useState("");
+  const [visao, setVisao] = useState<"estado" | "estados" | "todos">("estado");
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [metodo, setMetodo] = useState(false);
 
-  const params = { recorte, ...(uf && { uf }), ...(quad && { quadrimestre: quad }), ...(porte && { porte }), ...(regiao && { regiao }) };
+  const params = { recorte, ...(uf && { uf }), ...(quad && { quadrimestre: quad }), ...(porte && { porte }), ...(regiao && { regiao }),
+    ...(macro && { macro }), ...(saude && { regiao_saude: saude }) };
   const rk = useQuery<Ranking>({ queryKey: ["radar-aps", base, params], placeholderData: p => p,
     queryFn: () => api.get(`${base}/ranking`, { params }).then(r => r.data) });
   const temDado = rk.data?.situacao_dado === "oficial_publicado";
@@ -59,7 +64,10 @@ export function Comparacao({ ibge }: { ibge?: string }) {
 
   const d = rk.data;
   const nomeRecorte = d?.recortes.find(r => r.id === recorte)?.nome ?? "Geral";
-  const filtrado = !!(porte || regiao);
+  const filtrado = !!(porte || regiao || macro || saude);
+  const irPara = (novaUf: string, municipio: string | null = null) => {
+    setUf(novaUf); setQuad(""); setRegiao(""); setMacro(""); setSaude(""); setEscolhido(municipio); setVisao("estado"); };
+  const comuns = d && { base, recortes: d.recortes, portes: d.portes, recorte, aoRecorte: setRecorte };
 
   return (
     <>
@@ -70,7 +78,7 @@ export function Comparacao({ ibge }: { ibge?: string }) {
           <button style={linkBtn} onClick={() => setMetodo(v => !v)} aria-expanded={metodo}>
             {metodo ? "Fechar o cálculo" : "Como é calculado"}</button>
         </p>
-        {ibge && <button style={botao} onClick={() => sinc.mutate()} disabled={sinc.isPending}>
+        {ibge && visao === "estado" && <button style={botao} onClick={() => sinc.mutate()} disabled={sinc.isPending}>
           <RefreshCw size={14} /> {sinc.isPending ? "Atualizando…" : "Atualizar dados"}</button>}
         </div>
         {metodo && <Metodologia base={base} />}
@@ -85,13 +93,24 @@ export function Comparacao({ ibge }: { ibge?: string }) {
         {d && !temDado && <Cartao><b>O Radar ainda não tem dados.</b>
           <p style={{ margin: "6px 0 0", color: C.muted }}>{ibge ? 'Use "Atualizar dados" para buscar os resultados públicos do SIAPS e do IBGE.' : "Volte mais tarde."}</p></Cartao>}
 
-        {d && temDado && <>
+        {d && temDado && d.ufs.length > 1 && <div role="group" aria-label="O que comparar" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+          {([["estado", "Municípios do estado"], ["estados", "Entre estados"], ["todos", "Todos os municípios"]] as const).map(([id, nome]) =>
+            <button key={id} aria-pressed={visao === id} onClick={() => setVisao(id)} style={{ padding: "8px 14px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer",
+              border: `1px solid ${visao === id ? C.azul : C.borda}`, background: visao === id ? C.linha : "#fff", color: visao === id ? C.azul : "#191919" }}>{nome}</button>)}</div>}
+        {comuns && temDado && visao === "estados" && <EntreEstados {...comuns} aoAbrir={u => irPara(u)} />}
+        {comuns && temDado && visao === "todos" && <TodosMunicipios {...comuns} aoAbrir={irPara} />}
+
+        {d && temDado && visao === "estado" && <>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
             {d.ufs.length > 1 && <Filtro rotulo="Estado" valor={d.uf} opcoes={d.ufs}
-              onChange={v => { setUf(v); setQuad(""); setRegiao(""); setEscolhido(null); }} />}
+              onChange={v => irPara(v)} />}
             <Filtro rotulo="Quadrimestre" valor={d.quadrimestre ?? ""} onChange={setQuad} opcoes={d.quadrimestres} />
             <Filtro rotulo="Componente" valor={recorte} onChange={setRecorte} opcoes={d.recortes} />
             <Filtro rotulo="População" valor={porte} onChange={setPorte} opcoes={[{ id: "", nome: "Todas" }, ...d.portes]} />
+            {d.macros.length > 1 && <Filtro rotulo="Macrorregião de saúde" valor={macro} onChange={v => { setMacro(v); setSaude(""); }}
+              opcoes={[{ id: "", nome: "Todas" }, ...d.macros]} />}
+            {d.regioes_saude.length > 0 && <Filtro rotulo="Região de saúde" valor={saude} onChange={setSaude}
+              opcoes={[{ id: "", nome: "Todas" }, ...d.regioes_saude.filter(r => !macro || r.macro === macro)]} />}
             <Filtro rotulo="Região imediata (IBGE)" valor={regiao} onChange={setRegiao}
               opcoes={[{ id: "", nome: "Todas" }, ...d.regioes.map(r => ({ id: r, nome: r }))]} />
           </div>
@@ -124,7 +143,7 @@ export function Comparacao({ ibge }: { ibge?: string }) {
           </div>
           {det.data && <Indicadores det={det.data} />}
           <p style={{ fontSize: 12, color: C.muted, marginTop: 14 }}>
-            Fontes: SIAPS, relatórios públicos, e IBGE.
+            Fontes: SIAPS, relatórios públicos, Portal de Dados Abertos do SUS e IBGE.
             {d.ultima_atualizacao && ` Atualizado em ${new Date(d.ultima_atualizacao).toLocaleString("pt-BR")}.`}
           </p>
         </>}
@@ -200,6 +219,7 @@ function Evolucao({ det, recorte, nomeRecorte }: { det: Detalhe; recorte: string
     med: h.recortes[recorte].mediana_uf, pos: h.recortes[recorte].posicao_uf, tot: h.recortes[recorte].avaliados_uf }));
   return (
     <Cartao titulo={`${det.nome}: evolução em ${nomeRecorte}`}>
+      {det.regiao_saude && <p style={{ margin: "0 0 8px", fontSize: 13, color: C.muted }}>Região de saúde: {det.regiao_saude}. Macrorregião: {det.macrorregiao}.</p>}
       <div style={{ display: "flex", gap: 16, fontSize: 12, color: C.muted, marginBottom: 6 }}>
         <span><i style={traco(C.azul)} />{det.nome}</span><span><i style={traco("#8a8a8a")} />Mediana do estado</span>
       </div>

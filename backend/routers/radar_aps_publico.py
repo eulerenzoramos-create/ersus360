@@ -2,6 +2,8 @@
 Router: Radar APS, área pública — SEM login, só leitura e só dado agregado que o SIAPS e o IBGE já publicam.
 
   GET /api/publico/radar-aps/ranking           ranking da UF por quadrimestre e recorte
+  GET /api/publico/radar-aps/estados           comparação entre os estados coletados
+  GET /api/publico/radar-aps/nacional          municípios de todos os estados coletados, em páginas
   GET /api/publico/radar-aps/municipio/{mun}   histórico e indicadores de um município
   GET /api/publico/radar-aps/malha             contorno dos municípios da UF
   GET /api/publico/radar-aps/metodologia       como o índice é calculado
@@ -22,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from services import radar_aps as radar
 from services import radar_aps_coleta as coleta
+from services import radar_aps_nacional as nacional
 
 VALIDADE_S, MAXIMO = 600, 500
 _guardado: dict[tuple, tuple[float, dict]] = {}
@@ -61,12 +64,13 @@ def _uf(uf: Optional[str] = Query(None, pattern="^[A-Z]{2}$")) -> str:
     return uf or ufs[0]
 
 
-async def _ranking(db: AsyncSession, uf: str, quad: str | None, recorte: str, porte: str | None, regiao: str | None) -> dict:
+async def _ranking(db: AsyncSession, uf: str, quad: str | None, recorte: str, porte: str | None, regiao: str | None,
+                   regiao_saude: str | None = None, macro: str | None = None) -> dict:
     async def montar() -> dict:
-        r = await radar.ranking(db, uf, "", quad, recorte, porte, regiao)
+        r = await radar.ranking(db, uf, "", quad, recorte, porte, regiao, regiao_saude, macro)
         r.pop("ultima_tentativa_falhou", None)                       # situação interna da coleta
         return {**r, "municipios": [{k: v for k, v in m.items() if k != "do_usuario"} for m in r["municipios"]]}
-    return await _com_memoria(("ranking", uf, quad, recorte, porte, regiao), montar)  # type: ignore[return-value]
+    return await _com_memoria(("ranking", uf, quad, recorte, porte, regiao, regiao_saude, macro), montar)  # type: ignore[return-value]
 
 
 @router.get("/ranking")
@@ -74,12 +78,42 @@ async def ranking(
     uf: str = Depends(_uf), quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
     recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
     porte: Optional[Literal["ate20", "ate50", "ate100", "acima100"]] = None,
-    regiao: Optional[str] = Query(None, max_length=120), db: AsyncSession = Depends(get_db)):
-    if quadrimestre or regiao:                                       # valor inexistente não vira consulta nova ao banco
+    regiao: Optional[str] = Query(None, max_length=120), regiao_saude: Optional[str] = Query(None, pattern=r"^\d{1,10}$"),
+    macro: Optional[str] = Query(None, pattern=r"^\d{1,10}$"), db: AsyncSession = Depends(get_db)):
+    if quadrimestre or regiao or regiao_saude or macro:                                       # valor inexistente não vira consulta nova ao banco
         base = await _ranking(db, uf, None, "geral", None, None)
-        if (quadrimestre and quadrimestre not in {q["id"] for q in base["quadrimestres"]}) or (regiao and regiao not in base["regioes"]):
+        if (quadrimestre and quadrimestre not in {q["id"] for q in base["quadrimestres"]}) or (regiao and regiao not in base["regioes"]) \
+                or (regiao_saude and regiao_saude not in {x["id"] for x in base["regioes_saude"]}) \
+                or (macro and macro not in {x["id"] for x in base["macros"]}):
             raise HTTPException(404, "Sem dados para este filtro")
-    return await _ranking(db, uf, quadrimestre, recorte, porte, regiao)
+    return await _ranking(db, uf, quadrimestre, recorte, porte, regiao, regiao_saude, macro)
+
+
+def _sem_sessao(r: dict, lista: str) -> dict:
+    return {**{k: v for k, v in r.items() if k != "meu_municipio"},
+            lista: [{k: v for k, v in x.items() if k != "do_usuario"} for x in r[lista]]}
+
+
+@router.get("/estados")
+async def estados(quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+                  recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
+                  db: AsyncSession = Depends(get_db)):
+    async def montar() -> dict:
+        return _sem_sessao(await nacional.estados(db, "", quadrimestre, recorte), "estados")
+    return await _com_memoria(("estados", quadrimestre, recorte), montar)
+
+
+@router.get("/nacional")
+async def nacional_municipios(
+    quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+    recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
+    porte: Optional[Literal["ate20", "ate50", "ate100", "acima100"]] = None,
+    regiao_pais: Optional[Literal["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"]] = None,
+    busca: Optional[str] = Query(None, max_length=60), pagina: int = Query(1, ge=1, le=200),
+    db: AsyncSession = Depends(get_db)):
+    async def montar() -> dict:
+        return _sem_sessao(await nacional.municipios(db, "", quadrimestre, recorte, porte, regiao_pais, busca, pagina), "municipios")
+    return await _com_memoria(("nacional", quadrimestre, recorte, porte, regiao_pais, busca, pagina), montar)
 
 
 @router.get("/municipio/{mun}")

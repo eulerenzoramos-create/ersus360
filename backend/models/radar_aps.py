@@ -29,6 +29,19 @@ class RadarApsMunicipio(Base):
     atualizado_em        = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
+class RadarApsRegiaoSaude(Base):
+    """Região e macrorregião de saúde do município (Portal de Dados Abertos do SUS)."""
+    __tablename__ = "radar_aps_regiao_saude"
+
+    ibge6         = Column(String(6), primary_key=True)
+    uf            = Column(String(2), nullable=False, index=True)
+    regiao_co     = Column(String(10), nullable=False)
+    regiao_nome   = Column(String(120), nullable=False)
+    macro_co      = Column(String(10), nullable=False)
+    macro_nome    = Column(String(120), nullable=False)
+    atualizado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class RadarApsResultado(Base):
     """Contagens publicadas pelo SIAPS para um município em um quadrimestre. Nova versão só quando o MS
     muda o resultado; a anterior fica preservada (ativa=False)."""

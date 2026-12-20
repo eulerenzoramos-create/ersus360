@@ -69,7 +69,7 @@ async def painel(db: AsyncSession, municipio_id: int, ibge: str) -> dict:
 
     q = comuns[-1] if comuns else None
     do_q = [e for e in equipes if e.quadrimestre == q and e.equipe_valida is not False]
-    total, dif = publico_x_restrito(res[q][mun.ibge6].componentes, do_q) if q else (0, [])
+    total, dif = publico_x_restrito(res[q][mun.ibge6], do_q) if q else (0, [])
     itens.append(_item("publico_restrito", f"Classificação das equipes: área pública × área restrita do SIAPS{f', {rotulo_quadrimestre(q)}' if q else ''}",
                        total, dif, "grupos de equipes iguais", "Falta a coleta pública ou a captura da área restrita do mesmo quadrimestre."))
 

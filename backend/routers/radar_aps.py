@@ -2,6 +2,8 @@
 Router: Radar APS — comparação entre municípios com dados públicos e agregados.
 
   GET  /api/radar-aps/ranking            ranking da UF por quadrimestre e recorte
+  GET  /api/radar-aps/estados            comparação entre os estados coletados
+  GET  /api/radar-aps/nacional           municípios de todos os estados coletados, em páginas
   GET  /api/radar-aps/municipio/{mun}    histórico e indicadores de um município
   GET  /api/radar-aps/malha              contorno dos municípios da UF (IBGE)
   GET  /api/radar-aps/metodologia        como o índice é calculado
@@ -43,6 +45,7 @@ from services import radar_aps_coleta as coleta
 from services import radar_aps_conferencia as conferencia_aps
 from services import radar_aps_documentos as documentos_aps
 from services import radar_aps_financeiro as financeiro_aps
+from services import radar_aps_nacional as nacional
 from services import radar_aps_painel as interno
 from services import radar_aps_plano as plano_aps
 from services import radar_aps_saida as saida_aps
@@ -68,8 +71,28 @@ async def ranking(
     quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
     recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
     porte: Optional[Literal["ate20", "ate50", "ate100", "acima100"]] = None,
-    regiao: Optional[str] = Query(None, max_length=120), db: AsyncSession = Depends(get_db)):
-    return await radar.ranking(db, uf, current.municipio_ibge, quadrimestre, recorte, porte, regiao)
+    regiao: Optional[str] = Query(None, max_length=120), regiao_saude: Optional[str] = Query(None, pattern=r"^\d{1,10}$"),
+    macro: Optional[str] = Query(None, pattern=r"^\d{1,10}$"), db: AsyncSession = Depends(get_db)):
+    return await radar.ranking(db, uf, current.municipio_ibge, quadrimestre, recorte, porte, regiao,
+                               regiao_saude, macro)
+
+
+@router.get("/estados")
+async def estados(
+    current: SessaoMunicipal, quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+    recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral", db: AsyncSession = Depends(get_db)):
+    return await nacional.estados(db, current.municipio_uf, quadrimestre, recorte)
+
+
+@router.get("/nacional")
+async def nacional_municipios(
+    current: SessaoMunicipal, quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"),
+    recorte: Literal["geral", "vinculo", "qualidade", "bucal", "emulti"] = "geral",
+    porte: Optional[Literal["ate20", "ate50", "ate100", "acima100"]] = None,
+    regiao_pais: Optional[Literal["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"]] = None,
+    busca: Optional[str] = Query(None, max_length=60), pagina: int = Query(1, ge=1, le=200),
+    db: AsyncSession = Depends(get_db)):
+    return await nacional.municipios(db, current.municipio_ibge, quadrimestre, recorte, porte, regiao_pais, busca, pagina)
 
 
 @router.get("/municipio/{mun}")

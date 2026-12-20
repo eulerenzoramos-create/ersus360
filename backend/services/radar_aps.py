@@ -17,7 +17,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.radar_aps import RadarApsMalha, RadarApsMunicipio, RadarApsResultado
+from models.radar_aps import RadarApsMalha, RadarApsMunicipio, RadarApsRegiaoSaude, RadarApsResultado
 from services import aps_parametros as ap
 from services import radar_aps_coleta as coleta
 from services.siaps_publico import rotulo_quadrimestre
@@ -83,15 +83,19 @@ def porte(populacao: int | None) -> str | None:
 
 def posicoes(indices: dict[str, float | None]) -> dict[str, int]:
     """Posição com empate (1, 2, 2, 4). Município sem avaliação fica sem posição."""
-    valores = [v for v in indices.values() if v is not None]
-    return {k: 1 + sum(o > v for o in valores) for k, v in indices.items() if v is not None}
+    primeira: dict[float, int] = {}
+    for n, v in enumerate(sorted((v for v in indices.values() if v is not None), reverse=True), 1):
+        primeira.setdefault(v, n)
+    return {k: primeira[v] for k, v in indices.items() if v is not None}
 
 
-async def _resultados(db: AsyncSession, uf: str) -> dict[str, dict[str, RadarApsResultado]]:
-    saida: dict[str, dict[str, RadarApsResultado]] = {}
-    for r in (await db.execute(select(RadarApsResultado).where(
-            RadarApsResultado.uf == uf, RadarApsResultado.ativa.is_(True)))).scalars():
-        saida.setdefault(r.quadrimestre, {})[r.ibge6] = r
+async def _resultados(db: AsyncSession, uf: str) -> dict[str, dict[str, list[dict]]]:
+    """{quadrimestre: {ibge6: componentes}}. Só a coluna usada no índice: estados grandes têm milhares de linhas."""
+    saida: dict[str, dict[str, list[dict]]] = {}
+    for q, ibge6, comp in await db.execute(select(
+            RadarApsResultado.quadrimestre, RadarApsResultado.ibge6, RadarApsResultado.componentes).where(
+            RadarApsResultado.uf == uf, RadarApsResultado.ativa.is_(True))):
+        saida.setdefault(q, {})[ibge6] = comp
     return saida
 
 
@@ -103,7 +107,8 @@ async def _situacao(db: AsyncSession, uf: str) -> dict:
 
 
 async def ranking(db: AsyncSession, uf: str, ibge_sessao: str, quadrimestre: str | None = None,
-                  recorte: str = "geral", filtro_porte: str | None = None, regiao: str | None = None) -> dict:
+                  recorte: str = "geral", filtro_porte: str | None = None, regiao: str | None = None,
+                  regiao_saude: str | None = None, macro: str | None = None) -> dict:
     res = await _resultados(db, uf)
     quads = sorted(res, reverse=True)
     base = {"uf": uf, "uf_nome": coleta.NOME_UF.get(uf, uf),
@@ -112,26 +117,32 @@ async def ranking(db: AsyncSession, uf: str, ibge_sessao: str, quadrimestre: str
             "quadrimestres": [{"id": q, "nome": rotulo_quadrimestre(q)} for q in quads],
             "metodologia_versao": VERSAO_METODOLOGIA, **await _situacao(db, uf)}
     if not quads:
-        return {**base, "situacao_dado": "nao_disponivel", "municipios": [], "regioes": [], "quadrimestre": None}
+        return {**base, "situacao_dado": "nao_disponivel", "municipios": [], "regioes": [], "regioes_saude": [],
+                "macros": [], "quadrimestre": None}
     q = quadrimestre if quadrimestre in res else quads[0]
     i = quads.index(q)
     anterior = quads[i + 1] if i + 1 < len(quads) else None
     muns = (await db.execute(select(RadarApsMunicipio).where(RadarApsMunicipio.uf == uf))).scalars().all()
+    saude = {x.ibge6: x for x in (await db.execute(
+        select(RadarApsRegiaoSaude).where(RadarApsRegiaoSaude.uf == uf))).scalars()}
     vazio = {**dict.fromkeys(CLASSES, 0), "avaliacoes": 0, "indice": None}
 
     def do_quad(qd: str | None) -> dict[str, dict]:
         r = res.get(qd, {}) if qd else {}
-        return {m.ibge6: calcular(r[m.ibge6].componentes, recorte) if m.ibge6 in r else vazio for m in muns}
+        return {m.ibge6: calcular(r[m.ibge6], recorte) if m.ibge6 in r else vazio for m in muns}
 
     atual, ant = do_quad(q), do_quad(anterior)
     pos = posicoes({k: v["indice"] for k, v in atual.items()})
     pos_ant = posicoes({k: v["indice"] for k, v in ant.items()})
     filtrados = [m for m in muns if (not filtro_porte or porte(m.populacao) == filtro_porte)
-                 and (not regiao or m.regiao_imediata == regiao)]
+                 and (not regiao or m.regiao_imediata == regiao)
+                 and (not regiao_saude or (m.ibge6 in saude and saude[m.ibge6].regiao_co == regiao_saude))
+                 and (not macro or (m.ibge6 in saude and saude[m.ibge6].macro_co == macro))]
     pos_f = posicoes({m.ibge6: atual[m.ibge6]["indice"] for m in filtrados})
     linhas = [{
         "ibge": m.ibge7, "nome": m.nome, "regiao_imediata": m.regiao_imediata,
         "regiao_intermediaria": m.regiao_intermediaria, "populacao": m.populacao, "populacao_ano": m.populacao_ano,
+        "regiao_saude": saude[m.ibge6].regiao_nome if m.ibge6 in saude else None,
         "porte": porte(m.populacao), **atual[m.ibge6], "posicao": pos_f.get(m.ibge6), "posicao_uf": pos.get(m.ibge6),
         "indice_anterior": ant[m.ibge6]["indice"], "posicao_uf_anterior": pos_ant.get(m.ibge6),
         "do_usuario": m.ibge7 == ibge_sessao} for m in filtrados]
@@ -139,6 +150,10 @@ async def ranking(db: AsyncSession, uf: str, ibge_sessao: str, quadrimestre: str
     com_indice = [x["indice"] for x in linhas if x["indice"] is not None]
     return {**base, "situacao_dado": "oficial_publicado", "quadrimestre": q, "quadrimestre_anterior": anterior,
             "regioes": sorted({m.regiao_imediata for m in muns if m.regiao_imediata}),
+            "regioes_saude": [{"id": i, "nome": n, "macro": mc} for i, n, mc in sorted(
+                {(x.regiao_co, x.regiao_nome, x.macro_co) for x in saude.values()}, key=lambda x: x[1])],
+            "macros": [{"id": i, "nome": n} for i, n in sorted(
+                {(x.macro_co, x.macro_nome) for x in saude.values()}, key=lambda x: x[1])],
             "municipios": linhas, "total_uf": len(muns), "avaliados_uf": len(pos),
             "mediana": round(median(com_indice), 1) if com_indice else None}
 
@@ -153,7 +168,7 @@ async def municipio(db: AsyncSession, ibge7: str) -> dict | None:
     for q in sorted(res):
         linha = {"quadrimestre": q, "nome": rotulo_quadrimestre(q), "recortes": {}}
         for rec in RECORTES:
-            todos = {k: calcular(r.componentes, rec) for k, r in res[q].items()}
+            todos = {k: calcular(r, rec) for k, r in res[q].items()}
             ind = {k: v["indice"] for k, v in todos.items()}
             validos = [v for v in ind.values() if v is not None]
             linha["recortes"][rec] = {
@@ -161,9 +176,13 @@ async def municipio(db: AsyncSession, ibge7: str) -> dict | None:
                 "avaliados_uf": len(validos), "mediana_uf": round(median(validos), 1) if validos else None}
         hist.append(linha)
     com_dado = [q for q in sorted(res, reverse=True) if m.ibge6 in res[q]]
-    ult = res[com_dado[0]][m.ibge6] if com_dado else None
+    ult = (await db.execute(select(RadarApsResultado).where(
+        RadarApsResultado.ibge6 == m.ibge6, RadarApsResultado.quadrimestre == com_dado[0],
+        RadarApsResultado.ativa.is_(True)))).scalar_one() if com_dado else None
+    saude = await db.get(RadarApsRegiaoSaude, m.ibge6)
     return {"ibge": m.ibge7, "nome": m.nome, "uf": m.uf, "populacao": m.populacao, "populacao_ano": m.populacao_ano,
-            "regiao_imediata": m.regiao_imediata, "historico": hist,
+            "regiao_imediata": m.regiao_imediata,
+            "regiao_saude": saude.regiao_nome if saude else None, "macrorregiao": saude.macro_nome if saude else None, "historico": hist,
             "quadrimestre": com_dado[0] if com_dado else None,
             "componentes": ult.componentes if ult else [], "indicadores": ult.indicadores if ult else [],
             "dimensoes": ult.dimensoes if ult else []}
@@ -197,9 +216,12 @@ def metodologia() -> dict:
             "usa a eSB 40h modalidade I, a eAP 30h e a eMulti ampliada.",
             "As equipes prisionais (eAPP) ficam fora do índice: não há tabela de valores cadastrada para elas.",
             "O vínculo da eSFR não é publicado na área pública do SIAPS.",
-            "A região mostrada é a região imediata do IBGE, não a região de saúde."],
+            "A região e a macrorregião de saúde são as do Portal de Dados Abertos do SUS, que não informa a data da divisão.",
+            "O índice do estado junta as avaliações de todas as equipes, então municípios com mais equipes pesam mais."],
         "escalas": escalas,
         "fontes": [{"nome": "SIAPS — Relatórios Públicos (Ministério da Saúde)", "url": "https://siaps.saude.gov.br/publico"},
+                   {"nome": "Portal de Dados Abertos do SUS — macrorregião e região de saúde",
+                    "url": "https://apidadosabertos.saude.gov.br/v1/"},
                    {"nome": "IBGE — localidades, estimativa de população (tabela 6579) e malha municipal",
                     "url": "https://servicodados.ibge.gov.br/api/docs"}],
     }

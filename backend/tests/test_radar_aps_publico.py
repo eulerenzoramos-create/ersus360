@@ -90,8 +90,8 @@ def test_router_publico_nao_importa_dado_interno():
     raiz = Path(__file__).resolve().parent.parent
     txt = (raiz / "routers/radar_aps_publico.py").read_text(encoding="utf-8")
     assert not re.findall(r"from models", txt)
-    assert set(re.findall(r"from services import (\w+)", txt)) == {"radar_aps", "radar_aps_coleta"}
-    assert re.findall(r"@router\.(\w+)", txt) == ["get"] * 4
+    assert set(re.findall(r"from services import (\w+)", txt)) == {"radar_aps", "radar_aps_coleta", "radar_aps_nacional"}
+    assert re.findall(r"@router\.(\w+)", txt) == ["get"] * 6
 
 
 async def test_estado_padrao_e_o_da_sessao(ambiente, monkeypatch):

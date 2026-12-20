@@ -471,15 +471,16 @@ async def _job_pec_territorio() -> None:
         logger.error("[Scheduler] Erro na sincronização do território do PEC: %s", exc, exc_info=True)
 
 
-async def _job_radar_aps() -> None:
+async def _job_radar_aps(intervalo_h: float = 0.2) -> None:
     """Job: Radar APS — resultados públicos do SIAPS de todos os municípios das UFs habilitadas."""
     logger.info("[Scheduler] Radar APS: coleta pública por UF...")
     from database import AsyncSessionLocal
+    from datetime import timedelta
     from services import radar_aps_coleta as rc
     for uf in rc.ufs_habilitadas():
         try:
             async with AsyncSessionLocal() as db:
-                r = await rc.sincronizar_uf(db, uf)
+                r = await rc.sincronizar_uf(db, uf, intervalo=timedelta(hours=intervalo_h))
             logger.info("[Scheduler] Radar APS %s: %s", uf, r)
         except rc.ColetaRecente:
             logger.info("[Scheduler] Radar APS %s: já atualizado há pouco", uf)
@@ -867,7 +868,8 @@ def start_scheduler() -> None:
     # Radar APS: ranking público por UF (SIAPS + IBGE) — todo dia às 05:45 e após o deploy
     scheduler.add_job(_job_radar_aps, CronTrigger(hour=5, minute=45, timezone="America/Manaus"),
                       id="radar_aps_diario", replace_existing=True, misfire_grace_time=3600)
-    scheduler.add_job(_job_radar_aps, "date", run_date=_dt.now(_tz.utc) + _td(minutes=4),
+    # ao subir: só busca o que está velho, para cada publicação não repetir a coleta de todos os estados
+    scheduler.add_job(_job_radar_aps, "date", run_date=_dt.now(_tz.utc) + _td(minutes=4), args=[20],
                       id="radar_aps_inicial", replace_existing=True)
 
     # PMS Vivo: alertas de ações atrasadas e metas em risco — todo dia às 07:30
