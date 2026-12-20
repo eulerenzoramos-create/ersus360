@@ -2,9 +2,12 @@
 // Página de entrada do módulo Academia. Não exibe números nem cursos fictícios:
 // lista apenas o que já existe no sistema e o que está planejado no roteiro do ERSUS360 2.0.
 import type { CSSProperties } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { School, FlaskConical, BookOpen, Ship } from "lucide-react";
 import PageHeader from "../components/PageHeader";
+import { api } from "../lib/api";
+import { useMunicipioAtivo } from "../lib/municipio";
 
 const TRILHAS_PLANEJADAS = [
   "Financiamento da APS e repasses do FNS",
@@ -17,6 +20,33 @@ const TRILHAS_PLANEJADAS = [
 const card: CSSProperties = {
   background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 18,
 };
+
+type Necessidade = { tema: string; acoes: number; equipes: string[]; categorias: string[] };
+
+// Temas pedidos nas ações em aberto do Radar APS. Se o município não tiver o módulo, o quadro não aparece.
+function NecessidadesDoRadar() {
+  const { ibge } = useMunicipioAtivo();
+  const q = useQuery<{ temas: Necessidade[] }>({ queryKey: ["radar-aps-capacitacao", ibge], retry: false,
+    queryFn: () => api.get("/api/radar-aps/capacitacao").then(r => r.data) });
+  if (!q.data) return null;
+  return (
+    <div style={card}>
+      <h3 style={{ margin: "0 0 8px", fontSize: 15, color: "#0f172a" }}>Capacitações que o plano de ação pede</h3>
+      {!q.data.temas.length ? <p style={{ margin: 0, fontSize: 13.5, color: "#5b6b80" }}>Nenhuma ação em aberto pede capacitação.</p> : (
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {q.data.temas.map(t => (
+            <li key={t.tema} style={{ padding: "10px 0", borderTop: "1px solid #e2e8f0", fontSize: 13.5, color: "#334155" }}>
+              <b>{t.tema}</b>
+              <div>{t.acoes} {t.acoes === 1 ? "ação" : "ações"} em aberto. Equipes: {t.equipes.join(", ")}.</div>
+              {t.categorias.length > 0 && <div style={{ color: "#5b6b80" }}>Para: {t.categorias.join("; ")}.</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p style={{ margin: "10px 0 0", fontSize: 13.5 }}><Link to="/radar-aps?aba=plano">Abrir o plano de ação do Radar APS</Link></p>
+    </div>
+  );
+}
 
 export default function Academia() {
   return (
@@ -41,6 +71,8 @@ export default function Academia() {
             </li>
           </ul>
         </div>
+
+        <NecessidadesDoRadar />
 
         <div style={card}>
           <h3 style={{ margin: "0 0 8px", fontSize: 15, color: "#0f172a" }}>Trilhas planejadas</h3>

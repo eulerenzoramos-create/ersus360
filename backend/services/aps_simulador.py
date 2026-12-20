@@ -394,7 +394,7 @@ async def simular(db: AsyncSession, municipio_id: int, parcela: str | None = Non
                  "credenciada_egestor": bool(vals), "pagamento_ok": pago_ok, "pendencias": pend,
                  "vinculo": {"classificacao": av.classificacao, "nota": av.nota_final} if av else None,
                  "qualidade": {"classificacao": aq.classificacao, "nota": aq.nota_final} if aq else None,
-                 "atual": {}, "norma": {}, "melhoria": [], "observacoes": []}
+                 "atual": {}, "norma": {}, "tabela": {}, "melhoria": [], "observacoes": []}
         # custeio/fixo (não dependem de classificação)
         if pago_ok:
             if tipo == "eSF":
@@ -414,6 +414,8 @@ async def simular(db: AsyncSession, municipio_id: int, parcela: str | None = Non
             reg_aval = av if comp_k == "vinculo" else aq
             kfn = FN.get(chave)
             k_base = kfn(ine) if kfn else None
+            if k_base:                       # valores da norma em cada classificação (usado pelo Radar APS)
+                linha["tabela"][comp_k] = {c: V(f"{k_base}.{c}") for c in ap.CLASSES}
             if pago_ok and reg_regra and reg_regra["regra"] in ("bom", "classificacao") and k_base:
                 cl_pago = reg_regra["classes"].get(ine, "bom")
                 linha["atual"][comp_k] = V(f"{k_base}.{cl_pago}")

@@ -50,7 +50,7 @@ PREFIXOS_POR_MODULO: dict[str, tuple[str, ...]] = {
         "/api/siaps-monitor/",
     ),
     "inteligencia": (
-        "/api/ia/", "/api/fns-portarias-ia/", "/api/portarias/",
+        "/api/ia/", "/api/fns-portarias-ia/", "/api/portarias/", "/api/radar-aps/",
     ),
     "planos_acao": (
         "/api/pms-vivo/",

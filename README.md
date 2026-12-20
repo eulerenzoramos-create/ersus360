@@ -99,6 +99,11 @@ ESUS_USUARIO=<usuario e-SUS>
 ESUS_SENHA=<senha e-SUS>
 ```
 
+**Radar APS** (opcionais):
+
+- `RADAR_APS_UFS`: estados coletados e mostrados no ranking, separados por vírgula, ou `BR` para os 27. Sem a variável, só `AM`.
+- `RADAR_APS_PUBLICO`: `1` abre a página sem login `/publico/radar-aps`, só com dado agregado do SIAPS e do IBGE. Sem a variável, fica fechada.
+
 ---
 
 ## Deploy

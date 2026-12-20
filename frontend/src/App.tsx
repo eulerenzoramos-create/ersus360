@@ -154,6 +154,7 @@ const Emendas = lazy(() => import("./pages/Emendas"));
 const InvestSUS = lazy(() => import("./pages/InvestSUS"));
 const ComponenteQualidadeAps = lazy(() => import("./pages/ComponenteQualidadeAps"));
 const Academia = lazy(() => import("./pages/Academia"));
+const RadarAps = lazy(() => import("./pages/RadarAps"));
 const Auditoria = lazy(() => import("./pages/Auditoria"));
 const CadastrosMestres = lazy(() => import("./pages/CadastrosMestres"));
 const RH = lazy(() => import("./pages/RH"));
@@ -1297,6 +1298,7 @@ export default function App() {
             <Route path="/previne/*"                 element={<Navigate to="/componente-qualidade-aps" replace/>}/>
             {/* Academia ERSUS360 — módulo em construção */}
             <Route path="/academia"                  element={<Academia/>}/>
+            <Route path="/radar-aps"                 element={<RadarAps/>}/>
             <Route path="/sprint-otimo"              element={<SprintOtimo/>}/>
             <Route path="/analise-municipio"         element={<AnaliseBrasil360/>}/>
             <Route path="/analise-municipio-legado"  element={<AnaliseMunicipio/>}/>

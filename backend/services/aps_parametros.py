@@ -61,6 +61,10 @@ BASE: dict[str, tuple[float | str | None, str]] = {
     # Parâmetro de cadastro por eSF, por porte populacional (Art. 11, § 1º; limite +50% no § 2º)
     "cadastro.eSF.ate20mil": (2000, f"{PRT}, Art. 11, § 1º"), "cadastro.eSF.ate50mil": (2500, f"{PRT}, Art. 11, § 1º"),
     "cadastro.eSF.ate100mil": (2750, f"{PRT}, Art. 11, § 1º"), "cadastro.eSF.acima100mil": (3000, f"{PRT}, Art. 11, § 1º"),
+    # eAP: mesmo porte, quadro do Anexo I (Anexo XCIX da PRC 6/2017), repetido na NT 30/2025-CGESCO/DESCO/SAPS/MS
+    **{f"cadastro.{t}.{p}": (v, f"{PRT}, Anexo I (Anexo XCIX)")
+       for t, vs in (("eAP30", (1500, 1875, 2063, 2250)), ("eAP20", (1000, 1250, 1375, 1500)))
+       for p, v in zip(("ate20mil", "ate50mil", "ate100mil", "acima100mil"), vs)},
     # Transição (Art. 3º, I e II, red. PRT GM/MS 6.907/2025; perguntas frequentes do SIAPS, v1.0 de 11/11/2025):
     # vínculo e qualidade pagos no valor "Bom" de maio/2024 a dezembro/2025. Depois disso o Simulador identifica
     # a regra efetivamente aplicada no próprio pagamento de cada parcela (ver aps_simulador).
@@ -140,7 +144,7 @@ DESCRICAO = {
     "vinculo": "Vínculo e acompanhamento territorial (por classificação)",
     "qualidade": "Componente de qualidade (por classificação)",
     "implantacao": "Incentivo de implantação (parcela única)",
-    "cadastro": "Parâmetro de pessoas cadastradas por eSF",
+    "cadastro": "Parâmetro de pessoas vinculadas por eSF ou eAP, por porte do município",
     "transicao": "Regra de transição do pagamento de vínculo e qualidade",
 }
 

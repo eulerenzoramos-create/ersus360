@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from fastapi import Depends, HTTPException, WebSocketException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,6 +53,10 @@ ROTAS_PUBLICAS = {
     "/api/pec-agente/heartbeat",
     "/api/pec-agente/inconsistencias",
 }
+
+# Área pública: só leitura, só dado agregado já publicado por fonte oficial (routers/radar_aps_publico.py).
+# Só estas rotas exatas, e só GET: qualquer outro caminho sob /api/publico continua exigindo login.
+ROTA_ABERTA = re.compile(r"/api/publico/radar-aps/(ranking|estados|nacional|malha|metodologia|municipio/\d{7})")
 
 # Rotas que exigem login mas não um município selecionado.
 PREFIXOS_SEM_MUNICIPIO = (
@@ -161,6 +166,9 @@ def _erro(conn: HTTPConnection, status_code: int, detail: str):
 async def tenant_guard(conn: HTTPConnection, db: AsyncSession = Depends(get_db)) -> None:
     path = conn.url.path
     if not _protegida(path) or path in ROTAS_PUBLICAS:
+        return
+
+    if conn.scope.get("method") == "GET" and ROTA_ABERTA.fullmatch(path):
         return
 
     ip = ip_de(conn)
