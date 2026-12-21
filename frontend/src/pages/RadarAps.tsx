@@ -37,7 +37,7 @@ export default function RadarAps() {
               padding: "10px 14px", fontSize: 14, fontWeight: aba === id ? 700 : 500, color: aba === id ? C.navy : C.muted }}>{nome}</button>)}
         </nav>
         {(aba === "ranking" || aba === "estado") && <EscolhaMunicipio foco={foco} carregando={!!mun && !foco} escolher={escolher} />}
-        {aba === "ranking" ? <Comparacao ibge={ibge} foco={foco} /> : aba === "estado" ? <AnaliseEstado key={foco?.ibge ?? ""} ibge={ibge} foco={foco} abrirPlano={() => abrir("plano")} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
+        {aba === "ranking" ? <Comparacao ibge={ibge} foco={foco} analisar={escolher} abrirAnalise={() => { setUrl({ aba: "estado", raiox: "1", ...(mun && { mun }) }); window.scrollTo(0, 0); }} /> : aba === "estado" ? <AnaliseEstado key={foco?.ibge ?? ""} ibge={ibge} foco={foco} abrirPlano={() => abrir("plano")} raioxDireto={url.get("raiox") === "1"} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
           : aba === "equipes"
           ? <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} verVinculo={i => abrir("vinculo", i)} />
           : aba === "bucal" ? <SaudeBucal ine={url.get("equipe")} escolher={i => setUrl({ aba: "bucal", equipe: i })} />
