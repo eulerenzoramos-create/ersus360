@@ -1,9 +1,9 @@
 // src/components/RadarApsComparacao.tsx — Radar APS: ranking, mapa e histórico dos municípios
 // Só dados públicos e agregados (SIAPS e IBGE). O índice é metodologia própria do ERSUS360, não nota do MS.
 // A mesma tela serve à área restrita (/api/radar-aps) e à página pública sem login (/api/publico/radar-aps).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../lib/api";
 import { type Foco } from "./RadarApsEscolha";
@@ -35,8 +35,11 @@ const SEM_DADO = "#d4d4d4";
 const corDe = (v: number | null | undefined) => v == null ? SEM_DADO : FAIXAS.find(f => v >= f[0])![1];
 
 /** `ibge` = município da sessão (área restrita). Sem ele, é a página pública: só leitura.
- *  `foco` = município escolhido na tela para destacar; sem escolha, nenhum vem destacado. */
-export function Comparacao({ ibge, foco }: { ibge?: string; foco?: Foco }) {
+ *  `foco` = município escolhido na tela para destacar; sem escolha, nenhum vem destacado.
+ *  `analisar` = clicar no nome torna o município o "Município analisado" do Radar (área restrita);
+ *  `abrirAnalise` = leva à análise completa (raio-x) do município analisado. */
+export function Comparacao({ ibge, foco, analisar, abrirAnalise }: { ibge?: string; foco?: Foco;
+  analisar?: (ibge: string) => void; abrirAnalise?: () => void }) {
   const base = ibge ? "/api/radar-aps" : "/api/publico/radar-aps";
   const qc = useQueryClient();
   const [uf, setUf] = useState(foco?.uf ?? "");
@@ -72,7 +75,20 @@ export function Comparacao({ ibge, foco }: { ibge?: string; foco?: Foco }) {
   const comuns = d && { base, recortes: d.recortes, portes: d.portes, recorte, aoRecorte: setRecorte, foco };
   // trocou o município escolhido: abre o estado dele, sem filtros
   const [ultimoFoco, setUltimoFoco] = useState(foco?.ibge);
-  if (foco?.ibge !== ultimoFoco) { setUltimoFoco(foco?.ibge); if (foco) irPara(foco.uf); else setEscolhido(null); }
+  // (no mesmo estado, só destaca o município e mantém os filtros da tela)
+  if (foco?.ibge !== ultimoFoco) {
+    setUltimoFoco(foco?.ibge);
+    if (foco && rk.data?.uf === foco.uf) setEscolhido(foco.ibge); else if (foco) irPara(foco.uf); else setEscolhido(null);
+  }
+  // leva a tela até a ficha só depois que ela carregou (antes disso a página ainda muda de altura)
+  const [rolarPara, setRolarPara] = useState<string | null>(null);
+  const verFicha = (i: string) => { setEscolhido(i); analisar?.(i); setRolarPara(i); };
+  const fichaPronta = det.data?.ibge === rolarPara && (!analisar || foco?.ibge === rolarPara);
+  useEffect(() => {
+    if (!fichaPronta) return;
+    setTimeout(() => document.getElementById("radar-ficha")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    setRolarPara(null);
+  }, [fichaPronta]);
 
   return (
     <>
@@ -136,13 +152,27 @@ export function Comparacao({ ibge, foco }: { ibge?: string; foco?: Foco }) {
 
           <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,440px),1fr))", alignItems: "start" }}>
             <Cartao titulo={`Ranking: ${nomeRecorte}`}>
-              <Tabela uf={d.uf} linhas={d.municipios} sel={sel} aoEscolher={setEscolhido} filtrado={filtrado} />
+              <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", margin: "-4px 0 8px" }}>
+                <span style={{ fontSize: 12.5, color: C.muted }}>
+                  {d.municipios.length} município{d.municipios.length === 1 ? "" : "s"}{filtrado ? " no filtro" : ` de ${d.total_uf} do ${d.uf}`}.
+                  {" "}Clique no nome para ver a ficha do município.</span>
+                <button style={{ ...linkBtn, display: "inline-flex", alignItems: "center", gap: 4 }}
+                  onClick={() => baixarLista(d, nomeRecorte)}><Download size={14} /> Baixar lista (CSV)</button>
+              </div>
+              <Tabela uf={d.uf} linhas={d.municipios} sel={sel} filtrado={filtrado}
+                aoEscolher={verFicha} />
             </Cartao>
             <div style={{ display: "grid", gap: 16, minWidth: 0 }}>
               <Cartao titulo="Mapa do índice">
-                {malha.data ? <Mapa uf={d.uf} nome={d.uf_nome} geo={malha.data} linhas={d.municipios} sel={sel} aoEscolher={setEscolhido} />
+                {malha.data ? <Mapa uf={d.uf} nome={d.uf_nome} geo={malha.data} linhas={d.municipios} sel={sel} aoEscolher={verFicha} />
                   : <p style={{ color: C.muted, margin: 0 }}>{malha.isLoading ? "Carregando o mapa…" : "Mapa do IBGE indisponível no momento."}</p>}
               </Cartao>
+              <div id="radar-ficha" style={{ scrollMarginTop: 90 }} />
+              {det.data && abrirAnalise && foco?.ibge === det.data.ibge && <Cartao>
+                <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 14 }}>Ficha de <b>{det.data.nome}</b>: evolução e indicadores abaixo.</span>
+                  <button style={botao} onClick={abrirAnalise}>Ver análise completa</button>
+                </div></Cartao>}
               {det.data && <Evolucao det={det.data} recorte={recorte} nomeRecorte={nomeRecorte} />}
             </div>
           </div>
@@ -156,10 +186,28 @@ export function Comparacao({ ibge, foco }: { ibge?: string; foco?: Foco }) {
   );
 }
 
+/** Lista do ranking como está na tela (estado, quadrimestre, componente e filtros), em CSV para planilha. */
+function baixarLista(d: Ranking, nomeRecorte: string) {
+  const cel = (v: unknown) => { const t = v == null ? "" : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const num = (v: number | null) => v == null ? "" : String(v).replace(".", ",");
+  const cab = ["Posição", "Posição no estado", "Município", "Código IBGE", "Região imediata (IBGE)", "População", "Ano da população",
+    `Índice (${nomeRecorte})`, "Índice anterior", "Posição anterior no estado", "Avaliações", "Ótimo", "Bom", "Suficiente", "Regular"];
+  const corpo = d.municipios.map(m => [m.posicao, m.posicao_uf, m.nome, m.ibge, m.regiao_imediata, m.populacao, m.populacao_ano,
+    num(m.indice), num(m.indice_anterior), m.posicao_uf_anterior, m.avaliacoes, m.otimo, m.bom, m.suficiente, m.regular].map(cel).join(";"));
+  const nota = ["", cel("Índice próprio do ERSUS360 calculado com as classificações publicadas no SIAPS; não é nota nem ranking do Ministério da Saúde."),
+    cel(`Fontes: SIAPS e IBGE.${d.ultima_atualizacao ? ` Atualizado em ${new Date(d.ultima_atualizacao).toLocaleString("pt-BR")}.` : ""}`)];
+  const blob = new Blob(["\ufeff" + [cab.join(";"), ...corpo, ...nota].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `radar-aps-ranking-${d.uf}-${d.quadrimestre ?? ""}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function Tabela({ uf, linhas, sel, aoEscolher, filtrado }: { uf: string; linhas: Mun[]; sel: string | null; aoEscolher: (i: string) => void; filtrado: boolean }) {
   if (!linhas.length) return <p style={{ color: C.muted, margin: 0 }}>Nenhum município com esses filtros.</p>;
   return (
-    <div style={{ maxHeight: 760, overflow: "auto" }}>
+    <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, fontVariantNumeric: "tabular-nums" }}>
         <thead><tr>
           <th style={thFixo}>Posição</th><th style={thFixo}>Município</th>

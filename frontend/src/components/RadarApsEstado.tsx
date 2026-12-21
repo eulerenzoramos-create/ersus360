@@ -40,7 +40,8 @@ const rotulo = (i: { nome: string; equipe: string }) => i.nome.includes(`(${i.eq
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** `ibge` = município da sessão (só para o botão do plano de ação); `foco` = município escolhido na tela para destacar. */
-export function AnaliseEstado({ ibge, foco, abrirPlano }: { ibge: string; foco: Foco; abrirPlano: () => void }) {
+/** `raioxDireto` = abre já no raio-x do município analisado (vindo do clique no ranking). */
+export function AnaliseEstado({ ibge, foco, abrirPlano, raioxDireto }: { ibge: string; foco: Foco; abrirPlano: () => void; raioxDireto?: boolean }) {
   const [uf, setUf] = useState(foco?.uf ?? "");
   const [quad, setQuad] = useState("");
   const [ordem, setOrdem] = useState("posicao");
@@ -48,7 +49,7 @@ export function AnaliseEstado({ ibge, foco, abrirPlano }: { ibge: string; foco: 
   const [busca, setBusca] = useState("");
   const [regiao, setRegiao] = useState("");
   const [grupo, setGrupo] = useState<"regiao" | "macro">("regiao");
-  const [raiox, setRaiox] = useState<string | null>(null);
+  const [raiox, setRaiox] = useState<string | null>(raioxDireto && foco ? foco.ibge : null);
   const [termo, setTermo] = useState("");
   const params = { ...(uf && { uf }), ...(quad && { quadrimestre: quad }), ...(foco && { municipio: foco.ibge }) };
   const q = useQuery<Analise>({ queryKey: ["radar-aps-analise", params], placeholderData: p => p,
