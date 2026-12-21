@@ -225,3 +225,90 @@ def metodologia() -> dict:
                    {"nome": "IBGE — localidades, estimativa de população (tabela 6579) e malha municipal",
                     "url": "https://servicodados.ibge.gov.br/api/docs"}],
     }
+
+
+async def analise(db: AsyncSession, uf: str, ibge_sessao: str, quadrimestre: str | None = None) -> dict:
+    """Análise de todos os municípios do estado num quadrimestre: índice e posição em cada recorte, comparação com a
+    mediana, variação e ponto de atenção de cada um, e os indicadores do estado com mais equipes em Regular.
+    Só dado público agregado do SIAPS: não identifica equipe nem pessoa."""
+    res = await _resultados(db, uf)
+    quads = sorted(res, reverse=True)
+    base = {"uf": uf, "uf_nome": coleta.NOME_UF.get(uf, uf),
+            "ufs": [{"id": u, "nome": coleta.NOME_UF[u]} for u in coleta.ufs_habilitadas()],
+            "recortes": [{"id": k, "nome": v[0]} for k, v in RECORTES.items()],
+            "quadrimestres": [{"id": q, "nome": rotulo_quadrimestre(q)} for q in quads], **await _situacao(db, uf)}
+    if not quads:
+        return {**base, "situacao_dado": "nao_disponivel", "quadrimestre": None, "municipios": [], "indicadores": []}
+    q = quadrimestre if quadrimestre in res else quads[0]
+    i = quads.index(q)
+    anterior = quads[i + 1] if i + 1 < len(quads) else None
+    muns = (await db.execute(select(RadarApsMunicipio).where(RadarApsMunicipio.uf == uf))).scalars().all()
+    saude = {x.ibge6: x for x in (await db.execute(
+        select(RadarApsRegiaoSaude).where(RadarApsRegiaoSaude.uf == uf))).scalars()}
+    atual, ant = res[q], res.get(anterior, {}) if anterior else {}
+
+    por_rec, medianas = {}, {}
+    for rec in RECORTES:
+        ind = {m.ibge6: calcular(atual[m.ibge6], rec) if m.ibge6 in atual else None for m in muns}
+        idx = {k: v["indice"] if v else None for k, v in ind.items()}
+        validos = [v for v in idx.values() if v is not None]
+        medianas[rec] = round(median(validos), 1) if validos else None
+        idx_ant = {m.ibge6: calcular(ant[m.ibge6], rec)["indice"] if m.ibge6 in ant else None for m in muns}
+        por_rec[rec] = (ind, posicoes(idx), idx_ant, posicoes(idx_ant))
+
+    indicadores = {r.ibge6: r.indicadores or [] for r in (await db.execute(select(RadarApsResultado).where(
+        RadarApsResultado.uf == uf, RadarApsResultado.quadrimestre == q, RadarApsResultado.ativa.is_(True)))).scalars()}
+    estado: dict[tuple, dict] = {}
+    linhas = []
+    for m in muns:
+        recs = {}
+        for rec, (ind, pos, idx_ant, pos_ant) in por_rec.items():
+            v = ind[m.ibge6]
+            recs[rec] = {"indice": v["indice"] if v else None, "avaliacoes": v["avaliacoes"] if v else 0,
+                         "posicao_uf": pos.get(m.ibge6), "indice_anterior": idx_ant[m.ibge6],
+                         "posicao_uf_anterior": pos_ant.get(m.ibge6)}
+        g = por_rec["geral"][0][m.ibge6]
+        # recorte mais distante abaixo da mediana do estado
+        abaixo = sorted(((medianas[r] - x["indice"], r) for r, x in recs.items()
+                         if r != "geral" and x["indice"] is not None and medianas[r] is not None and x["indice"] < medianas[r]),
+                        reverse=True)
+        pior = None
+        for it in indicadores.get(m.ibge6, []):
+            tot = sum(it[c] for c in CLASSES)
+            chave = (it["co"], it["equipe"])
+            e = estado.setdefault(chave, {"co": it["co"], "nome": it["nome"], "equipe": it["equipe"],
+                                          **dict.fromkeys(CLASSES, 0), "municipios": 0, "municipios_com_regular": 0})
+            for c in CLASSES:
+                e[c] += it[c]
+            if tot:
+                e["municipios"] += 1
+                e["municipios_com_regular"] += 1 if it["regular"] else 0
+            if tot and it["regular"] + it["suficiente"]:
+                peso = ((it["regular"] * 2 + it["suficiente"]) / tot, it["regular"])
+                if pior is None or peso > pior[0]:
+                    pior = (peso, {"nome": it["nome"], "equipe": it["equipe"], "regular": it["regular"],
+                                   "suficiente": it["suficiente"], "total": tot})
+        linhas.append({
+            "ibge": m.ibge7, "nome": m.nome, "populacao": m.populacao, "porte": porte(m.populacao),
+            "regiao_saude": saude[m.ibge6].regiao_nome if m.ibge6 in saude else None,
+            "do_usuario": m.ibge7 == ibge_sessao, "recortes": recs,
+            "regular": g["regular"] if g else 0, "avaliacoes": g["avaliacoes"] if g else 0,
+            "abaixo_da_mediana": [r for _d, r in abaixo], "ponto_de_atencao": pior[1] if pior else None})
+    linhas.sort(key=lambda x: (x["recortes"]["geral"]["posicao_uf"] is None, x["recortes"]["geral"]["posicao_uf"] or 0, x["nome"]))
+
+    geral = [x["recortes"]["geral"] for x in linhas]
+    var = [x["indice"] - x["indice_anterior"] for x in geral if x["indice"] is not None and x["indice_anterior"] is not None]
+    ind_estado = []
+    for e in estado.values():
+        tot = sum(e[c] for c in CLASSES)
+        if tot:
+            ind_estado.append({**e, "avaliacoes": tot, "pct_regular": round(100 * e["regular"] / tot, 1),
+                               "pct_abaixo_de_bom": round(100 * (e["regular"] + e["suficiente"]) / tot, 1)})
+    ind_estado.sort(key=lambda x: (-x["pct_abaixo_de_bom"], -x["regular"], x["co"]))
+    return {**base, "situacao_dado": "oficial_publicado", "quadrimestre": q, "quadrimestre_anterior": anterior,
+            "medianas": medianas, "municipios": linhas, "indicadores": ind_estado,
+            "resumo": {"total": len(linhas), "avaliados": sum(1 for x in geral if x["indice"] is not None),
+                       "abaixo_da_mediana": sum(1 for x in geral if x["indice"] is not None and medianas["geral"] is not None
+                                                and x["indice"] < medianas["geral"]),
+                       "melhoraram": sum(1 for v in var if v > 0), "pioraram": sum(1 for v in var if v < 0),
+                       "com_regular": sum(1 for x in linhas if x["regular"])}}

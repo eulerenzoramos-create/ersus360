@@ -48,6 +48,7 @@ from services import radar_aps_financeiro as financeiro_aps
 from services import radar_aps_nacional as nacional
 from services import radar_aps_painel as interno
 from services import radar_aps_plano as plano_aps
+from services import radar_aps_raiox as raiox_aps
 from services import radar_aps_saida as saida_aps
 from services import radar_aps_vinculo as vinculo_aps
 from tenancy.auditoria import registrar_auditoria
@@ -75,6 +76,23 @@ async def ranking(
     macro: Optional[str] = Query(None, pattern=r"^\d{1,10}$"), db: AsyncSession = Depends(get_db)):
     return await radar.ranking(db, uf, current.municipio_ibge, quadrimestre, recorte, porte, regiao,
                                regiao_saude, macro)
+
+
+@router.get("/analise")
+async def analise(current: SessaoMunicipal, uf: str = UF,
+                  quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"), db: AsyncSession = Depends(get_db)):
+    """Todos os municípios do estado, só com dado público agregado do SIAPS."""
+    return await raiox_aps.estado(db, uf, current.municipio_ibge, quadrimestre)
+
+
+@router.get("/raiox/{mun}")
+async def raiox(current: SessaoMunicipal, mun: str = Path(pattern=r"^\d{7}$"),
+                quadrimestre: Optional[str] = Query(None, pattern=r"^\d{4}Q[1-3]$"), db: AsyncSession = Depends(get_db)):
+    """Raio-x de qualquer município já coletado (de qualquer estado habilitado): só dado público agregado."""
+    r = await raiox_aps.raiox(db, mun, quadrimestre)
+    if r is None:
+        raise HTTPException(404, "Município ainda não coletado pelo Radar APS")
+    return r
 
 
 @router.get("/estados")

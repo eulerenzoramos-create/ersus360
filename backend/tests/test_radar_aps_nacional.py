@@ -180,3 +180,33 @@ def test_pagina_publica_abre_no_estado_piloto(monkeypatch):
     assert publico._uf(None) == "AM" and publico._uf("RR") == "RR"
     monkeypatch.setenv("RADAR_APS_UFS", "RR,RO")
     assert publico._uf(None) == "RR"
+
+
+async def test_analise_do_estado_com_regioes_e_brasil(ambiente, monkeypatch):
+    """Regiões e Roraima FICTÍCIOS (só estrutura): ranking por região, posição no Brasil e simulação."""
+    c, S = ambiente["client"], ambiente["Session"]
+    monkeypatch.setenv("RADAR_APS_UFS", "AM,RR")
+    h = _h(await _token(c, "gestor.apui@teste.gov.br"))
+    outro = {**APUI, "codigo_municipio": "130260", "codigo_regiao_saude": "13001", "regiao_saude": "REGIAO TESTE",
+             "codigo_macrorregiao_saude": "1301", "macrorregiao_saude": "MACRO TESTE"}
+    _com_regioes(monkeypatch, (200, {"macrorregiao_regiao_saude_municipios": [
+        APUI, {**APUI, "codigo_municipio": "130002"}, outro]}))
+    assert (await c.post("/api/radar-aps/sincronizar", headers=h)).status_code == 200
+    await _roraima(S)
+
+    e = (await c.get("/api/radar-aps/analise", headers=h)).json()
+    rm = next(r for r in e["regioes_saude"] if r["nome"] == "RIO MADEIRA")
+    assert rm["municipios"] == 2 and rm["lider"] and rm["posicao"] in (1, 2)
+    assert {m["nome"] for m in e["macrorregioes"]} == {"LESTE", "MACRO TESTE"}
+    ap = next(m for m in e["municipios"] if m["ibge"] == "1300144")
+    assert ap["total_regiao"] == 2 and ap["posicao_regiao"] in (1, 2) and ap["macrorregiao"] == "LESTE"
+    assert e["brasil"]["municipios"] == 6 and e["brasil"]["estados_com_dado"] == 2
+    assert ap["posicao_brasil"] >= ap["recortes"]["geral"]["posicao_uf"] and ap["total_brasil"] == 6
+    assert e["estado"]["geral"]["estados"] == 2 and e["estado"]["geral"]["posicao_entre_estados"] in (1, 2)
+
+    # raio-x de um município de outro estado
+    rr = (await c.get("/api/radar-aps/raiox/1400100", headers=h)).json()
+    assert rr["uf"] == "RR" and rr["geral"]["indice"] == 100.0 and rr["posicoes"]["brasil"][0] == 1
+    a = (await c.get("/api/radar-aps/raiox/1300144", headers=h)).json()
+    assert a["regiao_saude"] == "RIO MADEIRA" and a["posicoes"]["regiao_saude"][1] == 2
+    assert all(x["posicao_brasil"] <= a["posicoes"]["brasil"][0] for x in a["cenarios"])
