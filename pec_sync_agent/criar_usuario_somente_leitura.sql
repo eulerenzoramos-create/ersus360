@@ -67,5 +67,17 @@ GRANT SELECT (co_receb_item, ds_erro, ds_erro_campo_nao_preenchido, ds_erro_camp
     ON tb_recebimento_validacao_erros TO ersus_sync;
 GRANT SELECT ON tb_tipo_dado_transp, tb_situacao_dado_recebido TO ersus_sync;
 
+-- Producao e qualidade do cadastro (agente 1.5.0, PEC de TREINAMENTO): so as chaves de
+-- competencia/equipe/CBO e as colunas usadas nas condicoes (sem CNS, sem microarea...).
+-- As condicoes sao avaliadas DENTRO do banco; so contagens por equipe saem.
+GRANT SELECT (co_dim_tempo, co_dim_equipe_1, co_dim_cbo_1)
+    ON tb_fat_atendimento_individual, tb_fat_atendimento_odonto, tb_fat_atendimento_domiciliar TO ersus_sync;
+GRANT SELECT (co_dim_tempo, co_dim_equipe, co_dim_cbo)
+    ON tb_fat_visita_domiciliar, tb_fat_atividade_coletiva, tb_fat_procedimento, tb_fat_vacinacao,
+       tb_fat_cad_individual, tb_fat_cad_domiciliar TO ersus_sync;
+GRANT SELECT (nu_cns, st_nao_possui_cpf, nu_micro_area, dt_nascimento, st_ficha_inativa, st_recusa_cadastro)
+    ON tb_fat_cad_individual TO ersus_sync;
+GRANT SELECT (nu_micro_area, st_ativo, st_recusa_cadastro) ON tb_fat_cad_domiciliar TO ersus_sync;
+
 -- Para REVOGAR/REMOVER no futuro (plano de interrupcao do documento de autorizacao):
 --   REASSIGN OWNED BY ersus_sync TO postgres;  DROP OWNED BY ersus_sync;  DROP ROLE ersus_sync;

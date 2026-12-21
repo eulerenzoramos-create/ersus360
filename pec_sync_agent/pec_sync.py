@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ERSUS360 Sync Agent — e-SUS PEC → ERSUS360
-Versão: 1.4.0 | Apuí/AM | IBGE 1300144
+Versão: 1.5.0 | Apuí/AM | IBGE 1300144
 
 Instalar no servidor onde o e-SUS PEC está rodando.
 Conecta ao banco PostgreSQL local do PEC (sem exposição à internet),
@@ -68,7 +68,7 @@ PEC_TREINAMENTO = os.getenv("PEC_TREINAMENTO", "").strip() == "1"
 SYNC_INTERVAL_HOURS = 4
 
 # Versão do agente e do PEC informadas no sinal de vida (PEC_VERSAO é opcional no .env)
-VERSAO_AGENTE = "1.4.0"
+VERSAO_AGENTE = "1.5.0"
 PEC_VERSAO = os.getenv("PEC_VERSAO") or None
 
 # ═══════════════════════════════════════════════════════════════════
@@ -635,6 +635,181 @@ def enviar_inconsistencias(conn, comp: str) -> bool:
     return False
 
 
+# ── Produção e qualidade do cadastro (só no PEC de TREINAMENTO) ───────────────
+# Fonte: fatos do PEC (tb_fat_*), preenchidos pelo processamento do próprio PEC.
+# Só CONTAGENS por competência × equipe (INE) × CBO. Nenhum nome, CPF, CNS, data de
+# nascimento ou endereço sai do PEC: as condições (sem CNS, sem microárea...) são
+# avaliadas dentro do banco e só o total por equipe é lido.
+_PRODUCAO_FONTES = (
+    # (tipo, tabela, coluna da equipe, coluna do CBO)
+    ("atendimento_individual",   "tb_fat_atendimento_individual", "co_dim_equipe_1", "co_dim_cbo_1"),
+    ("atendimento_odontologico", "tb_fat_atendimento_odonto",     "co_dim_equipe_1", "co_dim_cbo_1"),
+    ("atendimento_domiciliar",   "tb_fat_atendimento_domiciliar", "co_dim_equipe_1", "co_dim_cbo_1"),
+    ("visita_domiciliar",        "tb_fat_visita_domiciliar",      "co_dim_equipe",   "co_dim_cbo"),
+    ("atividade_coletiva",       "tb_fat_atividade_coletiva",     "co_dim_equipe",   "co_dim_cbo"),
+    ("procedimentos",            "tb_fat_procedimento",           "co_dim_equipe",   "co_dim_cbo"),
+    ("vacinacao",                "tb_fat_vacinacao",              "co_dim_equipe",   "co_dim_cbo"),
+    ("cadastro_individual",      "tb_fat_cad_individual",         "co_dim_equipe",   "co_dim_cbo"),
+    ("cadastro_domiciliar",      "tb_fat_cad_domiciliar",         "co_dim_equipe",   "co_dim_cbo"),
+)
+
+_SQL_PRODUCAO = """
+    SELECT COALESCE(NULLIF(e.nu_ine, '-'), '') AS ine, COALESCE(e.no_equipe, 'SEM EQUIPE') AS equipe,
+           COALESCE(c.nu_cbo, '') AS cbo, COALESCE(c.no_cbo, '') AS ocupacao, count(*) AS quantidade
+    FROM {tabela} f
+    JOIN tb_dim_tempo t ON t.co_seq_dim_tempo = f.co_dim_tempo
+    LEFT JOIN tb_dim_equipe e ON e.co_seq_dim_equipe = f.{col_equipe}
+    LEFT JOIN tb_dim_cbo c ON c.co_seq_dim_cbo = f.{col_cbo}
+    WHERE t.nu_ano = %s AND t.nu_mes = %s
+    GROUP BY 1, 2, 3, 4
+"""
+
+# Fichas de cadastro individual ATIVAS por equipe (contagem de fichas, não de pessoas).
+_SQL_CAD_INDIVIDUAL = """
+    SELECT COALESCE(NULLIF(e.nu_ine, '-'), '') AS ine, COALESCE(e.no_equipe, 'SEM EQUIPE') AS equipe,
+           count(*) AS total,
+           count(*) FILTER (WHERE COALESCE(NULLIF(trim(f.nu_cns), ''), NULL) IS NULL) AS sem_cns,
+           count(*) FILTER (WHERE COALESCE(NULLIF(trim(f.nu_cns), ''), NULL) IS NULL
+                              AND COALESCE(f.st_nao_possui_cpf, 0) = 1) AS sem_cns_e_sem_cpf,
+           count(*) FILTER (WHERE COALESCE(NULLIF(trim(f.nu_micro_area), ''), NULL) IS NULL) AS sem_microarea,
+           count(*) FILTER (WHERE f.dt_nascimento IS NULL) AS sem_data_nascimento,
+           count(*) FILTER (WHERE e.nu_ine IS NULL OR e.nu_ine = '-') AS sem_equipe,
+           count(*) FILTER (WHERE t.dt_registro < CURRENT_DATE - INTERVAL '24 months') AS desatualizado_24m
+    FROM tb_fat_cad_individual f
+    LEFT JOIN tb_dim_tempo t ON t.co_seq_dim_tempo = f.co_dim_tempo
+    LEFT JOIN tb_dim_equipe e ON e.co_seq_dim_equipe = f.co_dim_equipe
+    WHERE COALESCE(f.st_ficha_inativa, 0) = 0 AND COALESCE(f.st_recusa_cadastro, 0) = 0
+    GROUP BY 1, 2
+"""
+
+_SQL_CAD_DOMICILIAR = """
+    SELECT COALESCE(NULLIF(e.nu_ine, '-'), '') AS ine, COALESCE(e.no_equipe, 'SEM EQUIPE') AS equipe,
+           count(*) AS total,
+           count(*) FILTER (WHERE COALESCE(NULLIF(trim(f.nu_micro_area), ''), NULL) IS NULL) AS sem_microarea,
+           count(*) FILTER (WHERE e.nu_ine IS NULL OR e.nu_ine = '-') AS sem_equipe,
+           count(*) FILTER (WHERE t.dt_registro < CURRENT_DATE - INTERVAL '24 months') AS desatualizado_24m
+    FROM tb_fat_cad_domiciliar f
+    LEFT JOIN tb_dim_tempo t ON t.co_seq_dim_tempo = f.co_dim_tempo
+    LEFT JOIN tb_dim_equipe e ON e.co_seq_dim_equipe = f.co_dim_equipe
+    WHERE COALESCE(f.st_ativo, 1) = 1 AND COALESCE(f.st_recusa_cadastro, 0) = 0
+    GROUP BY 1, 2
+"""
+
+_SQL_RECUSAS = """
+    SELECT 'individual', count(*) FROM tb_fat_cad_individual
+     WHERE COALESCE(st_recusa_cadastro, 0) = 1 AND COALESCE(st_ficha_inativa, 0) = 0
+    UNION ALL
+    SELECT 'domiciliar', count(*) FROM tb_fat_cad_domiciliar
+     WHERE COALESCE(st_recusa_cadastro, 0) = 1 AND COALESCE(st_ativo, 1) = 1
+"""
+
+# Cidadãos do prontuário do PEC (tb_fat_cidadao_pec), excluídos e falecidos fora.
+_SQL_CIDADAOS_PEC = """
+    SELECT count(*) AS total,
+           count(*) FILTER (WHERE COALESCE(NULLIF(trim(nu_cns), ''), NULL) IS NULL) AS sem_cns,
+           count(*) FILTER (WHERE co_dim_equipe_vinc IS NULL) AS sem_equipe_vinculada
+    FROM tb_fat_cidadao_pec
+    WHERE COALESCE(st_deletar, 0) = 0 AND COALESCE(st_faleceu, 0) = 0
+"""
+
+
+def _competencias_recentes(comp: str, quantas: int = 2) -> list[str]:
+    ano, mes = map(int, comp.split("-"))
+    out = []
+    for _ in range(quantas):
+        out.append(f"{ano:04d}-{mes:02d}")
+        ano, mes = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    return out
+
+
+def coletar_producao(conn, comp: str, com_cadastro: bool = True) -> dict:
+    """Contagens da competência por tipo × equipe × CBO e, opcionalmente, a qualidade do cadastro (foto atual)."""
+    ano, mes = map(int, comp.split("-"))
+    cur = conn.cursor()
+    producao, avisos = [], []
+    for tipo, tabela, col_eq, col_cbo in _PRODUCAO_FONTES:
+        try:
+            cur.execute(_SQL_PRODUCAO.format(tabela=tabela, col_equipe=col_eq, col_cbo=col_cbo), (ano, mes))
+            for ine, equipe, cbo, ocupacao, qtd in cur.fetchall():
+                producao.append({"tipo": tipo, "ine": (ine or "")[:15] or None, "equipe": (equipe or "")[:200],
+                                 "cbo": (cbo or "")[:10] or None, "ocupacao": (ocupacao or "")[:200] or None,
+                                 "quantidade": int(qtd)})
+        except Exception as exc:
+            conn.rollback()
+            avisos.append(f"{tipo}: não lido ({_sem_segredos(exc)[:120]})")
+    cadastro = None
+    if com_cadastro:
+        cadastro = {"individual": [], "domiciliar": [], "recusas": {}, "cidadaos_pec": None}
+        for chave, sql, campos in (
+            ("individual", _SQL_CAD_INDIVIDUAL, ("total", "sem_cns", "sem_cns_e_sem_cpf", "sem_microarea",
+                                                 "sem_data_nascimento", "sem_equipe", "desatualizado_24m")),
+            ("domiciliar", _SQL_CAD_DOMICILIAR, ("total", "sem_microarea", "sem_equipe", "desatualizado_24m")),
+        ):
+            try:
+                cur.execute(sql)
+                for linha in cur.fetchall():
+                    ine, equipe, *valores = linha
+                    item = {"ine": (ine or "")[:15] or None, "equipe": (equipe or "")[:200]}
+                    item.update({c: int(v or 0) for c, v in zip(campos, valores)})
+                    cadastro[chave].append(item)
+            except Exception as exc:
+                conn.rollback()
+                avisos.append(f"cadastro {chave}: não lido ({_sem_segredos(exc)[:120]})")
+        try:
+            cur.execute(_SQL_RECUSAS)
+            cadastro["recusas"] = {k: int(v or 0) for k, v in cur.fetchall()}
+        except Exception as exc:
+            conn.rollback()
+            avisos.append(f"recusas: não lidas ({_sem_segredos(exc)[:120]})")
+        try:
+            cur.execute(_SQL_CIDADAOS_PEC)
+            total, sem_cns, sem_eq = cur.fetchone()
+            cadastro["cidadaos_pec"] = {"total": int(total or 0), "sem_cns": int(sem_cns or 0),
+                                        "sem_equipe_vinculada": int(sem_eq or 0)}
+        except Exception as exc:
+            conn.rollback()
+            avisos.append(f"cidadãos do PEC: não lidos ({_sem_segredos(exc)[:120]})")
+    cur.close()
+    return {
+        "ibge": IBGE, "competencia": comp, "gerado_em": datetime.now(timezone.utc).isoformat(),
+        "agente_versao": VERSAO_AGENTE, "pec_versao": PEC_VERSAO, "treinamento": PEC_TREINAMENTO,
+        "producao": producao[:5000], "cadastro": cadastro, "avisos": avisos[:30],
+    }
+
+
+def enviar_producao(conn, comp: str) -> bool:
+    """Envia a produção (competência atual e anterior) a /api/pec-agente/producao. Só no treinamento."""
+    if not ERSUS_KEY or not PEC_TREINAMENTO:
+        return False
+    ok = True
+    for i, c in enumerate(_competencias_recentes(comp)):
+        try:
+            corpo = coletar_producao(conn, c, com_cadastro=(i == 0))
+        except Exception as exc:          # nunca derruba a rodada
+            log.warning("⚠ Produção %s não lida no PEC: %s", c, _sem_segredos(exc))
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            ok = False
+            continue
+        try:
+            resp = requests.post(f"{ERSUS_URL}/api/pec-agente/producao", json=corpo,
+                                 headers={"X-Sync-Key": ERSUS_KEY}, timeout=30)
+        except Exception as exc:
+            log.warning("⚠ Produção %s não enviada (sem acesso ao ERSUS360): %s", c, _sem_segredos(exc))
+            ok = False
+            continue
+        if resp.status_code == 200:
+            total = sum(p["quantidade"] for p in corpo["producao"])
+            log.info("✓ Produção %s enviada: %d registro(s) em %d linha(s)%s", c, total, len(corpo["producao"]),
+                     f" · avisos: {'; '.join(corpo['avisos'])}" if corpo["avisos"] else "")
+        else:
+            ok = False
+            log.warning("⚠ Produção %s recusada pelo ERSUS360 (%d): %s", c, resp.status_code, resp.text[:200])
+    return ok
+
+
 def enviar_heartbeat(banco_ok: bool, erro: str | None = None) -> bool:
     """Sinal de vida ao ERSUS360 (/api/pec-agente/heartbeat): o agente está rodando e consegue (ou não)
     ler o banco do PEC. Não envia dado algum do PEC. É isso que tira o Painel ACS de "Aguardando agente".
@@ -679,8 +854,9 @@ def sincronizar():
     enviar_inconsistencias(conn, comp)
 
     if PEC_TREINAMENTO:
-        # A prévia de indicadores (/api/pec/sync) ainda é só de Apuí: no treinamento vão o sinal de vida
-        # e o relatório de inconsistências (endpoints por município).
+        # A prévia de indicadores (/api/pec/sync) ainda é só de Apuí: no treinamento vão o sinal de vida,
+        # o relatório de inconsistências e a produção/qualidade do cadastro (endpoints por município).
+        enviar_producao(conn, comp)
         conn.close()
         log.info("Modo TREINAMENTO: prévia de indicadores não é enviada.")
         return

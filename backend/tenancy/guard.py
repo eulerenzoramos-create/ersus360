@@ -52,6 +52,7 @@ ROTAS_PUBLICAS = {
     "/api/pec-agente/esquema",
     "/api/pec-agente/heartbeat",
     "/api/pec-agente/inconsistencias",
+    "/api/pec-agente/producao",   # só aceita o município de treinamento (conferido no endpoint)
 }
 
 # Área pública: só leitura, só dado agregado já publicado por fonte oficial (routers/radar_aps_publico.py).

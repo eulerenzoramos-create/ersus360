@@ -33,7 +33,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models.municipio import Municipio
-from models.pec_agente import PecAcsLote, PecAgenteExecucao, PecEsquemaRelatorio, PecInconsistenciaLote
+from models.pec_agente import (PecAcsLote, PecAgenteExecucao, PecEsquemaRelatorio, PecInconsistenciaLote,
+                                PecProducaoLote)
 from routers.auth import ip_de
 from routers.fns_previsao import _pode_editar
 from services.pec_acs import ORIGEM_AUTOMATICA, ORIGEM_CAPTURA
@@ -641,3 +642,165 @@ async def painel_inconsistencias(current: SessaoMunicipal, db: DbDep, competenci
                      "por_situacao": p.get("por_situacao", []), "por_tipo_ficha": p.get("por_tipo_ficha", []),
                      "erros": p.get("erros", [])},
             "fonte": "e-SUS PEC — Relatório de inconsistências do recebimento (agente local, agregado)"}
+
+
+
+# ── Produção e qualidade do cadastro (PEC de TREINAMENTO — simulação) ─────────
+# Fonte no PEC: fatos tb_fat_* (atendimentos, visitas, procedimentos, vacinação, cadastros).
+# Só contagens por competência × tipo × equipe (INE) × CBO e, na foto do cadastro, totais por
+# equipe de condições avaliadas dentro do PEC (sem CNS, sem microárea...). Nenhum cidadão.
+# Aceito SÓ para o município de treinamento: produção de município real exige autorização própria.
+
+IBGE_TREINAMENTO = "5399999"
+TIPOS_PRODUCAO = Literal["atendimento_individual", "atendimento_odontologico", "atendimento_domiciliar",
+                         "visita_domiciliar", "atividade_coletiva", "procedimentos", "vacinacao",
+                         "cadastro_individual", "cadastro_domiciliar"]
+ROTULOS_PRODUCAO = {
+    "atendimento_individual": "Atendimentos individuais", "atendimento_odontologico": "Atendimentos odontológicos",
+    "atendimento_domiciliar": "Atendimentos domiciliares", "visita_domiciliar": "Visitas domiciliares (ACS)",
+    "atividade_coletiva": "Atividades coletivas", "procedimentos": "Fichas de procedimentos",
+    "vacinacao": "Vacinação", "cadastro_individual": "Cadastros individuais (fichas)",
+    "cadastro_domiciliar": "Cadastros domiciliares (fichas)",
+}
+
+
+class LinhaProducao(_Base):
+    tipo: TIPOS_PRODUCAO
+    ine: Optional[str] = Field(None, max_length=15)
+    equipe: str = Field("", max_length=200)
+    cbo: Optional[str] = Field(None, max_length=10)
+    ocupacao: Optional[str] = Field(None, max_length=200)
+    quantidade: int = Field(ge=0)
+
+
+class CadIndividualEquipe(_Base):
+    ine: Optional[str] = Field(None, max_length=15)
+    equipe: str = Field("", max_length=200)
+    total: int = Field(ge=0)
+    sem_cns: int = Field(0, ge=0)
+    sem_cns_e_sem_cpf: int = Field(0, ge=0)
+    sem_microarea: int = Field(0, ge=0)
+    sem_data_nascimento: int = Field(0, ge=0)
+    sem_equipe: int = Field(0, ge=0)
+    desatualizado_24m: int = Field(0, ge=0)
+
+
+class CadDomiciliarEquipe(_Base):
+    ine: Optional[str] = Field(None, max_length=15)
+    equipe: str = Field("", max_length=200)
+    total: int = Field(ge=0)
+    sem_microarea: int = Field(0, ge=0)
+    sem_equipe: int = Field(0, ge=0)
+    desatualizado_24m: int = Field(0, ge=0)
+
+
+class CidadaosPec(_Base):
+    total: int = Field(ge=0)
+    sem_cns: int = Field(0, ge=0)
+    sem_equipe_vinculada: int = Field(0, ge=0)
+
+
+class QualidadeCadastro(_Base):
+    individual: list[CadIndividualEquipe] = Field(default_factory=list, max_length=500)
+    domiciliar: list[CadDomiciliarEquipe] = Field(default_factory=list, max_length=500)
+    recusas: dict[Literal["individual", "domiciliar"], int] = Field(default_factory=dict)
+    cidadaos_pec: Optional[CidadaosPec] = None
+
+
+class LoteProducaoIn(_Base):
+    ibge: str
+    competencia: str
+    gerado_em: datetime
+    agente_versao: str = Field(max_length=30)
+    pec_versao: Optional[str] = Field(None, max_length=30)
+    treinamento: bool
+    producao: list[LinhaProducao] = Field(default_factory=list, max_length=5000)
+    cadastro: Optional[QualidadeCadastro] = None
+    avisos: list[str] = Field(default_factory=list, max_length=30)
+
+    @field_validator("competencia")
+    @classmethod
+    def _comp(cls, v: str) -> str:
+        if not _RE_COMP.match(v):
+            raise ValueError("competencia no formato AAAA-MM")
+        return v
+
+    @field_validator("avisos")
+    @classmethod
+    def _avisos(cls, v: list[str]) -> list[str]:
+        return [mascarar_mensagem(a) or "" for a in v]
+
+
+@router.post("/producao")
+async def receber_producao(body: LoteProducaoIn, request: Request, db: DbDep,
+                           x_sync_key: str = Header(..., alias="X-Sync-Key")):
+    m = await _municipio_do_agente(db, body.ibge, x_sync_key, request, "producao", body.agente_versao)
+    if m.codigo_ibge != IBGE_TREINAMENTO or not body.treinamento:
+        raise HTTPException(403, "Produção do PEC é aceita só do PEC de treinamento, no município de treinamento.")
+    payload = body.model_dump(mode="json")
+    h = _hash(payload)
+    lote = (await db.execute(select(PecProducaoLote).where(
+        PecProducaoLote.municipio_id == m.id, PecProducaoLote.competencia == body.competencia))).scalar_one_or_none()
+    status = "sem_alteracao" if lote and lote.hash_conteudo == h else "aceito"
+    if not lote:
+        lote = PecProducaoLote(municipio_id=m.id, competencia=body.competencia)
+        db.add(lote)
+    lote.recebido_em = datetime.utcnow()
+    lote.gerado_em = body.gerado_em.replace(tzinfo=None)
+    if status == "aceito":
+        lote.agente_versao, lote.pec_versao = body.agente_versao, body.pec_versao
+        lote.hash_conteudo = h
+        # A foto do cadastro só vem na competência atual: numa competência antiga, mantém a última recebida.
+        if body.cadastro is None and isinstance(lote.payload, dict) and lote.payload.get("cadastro"):
+            payload["cadastro"] = lote.payload["cadastro"]
+        lote.payload = payload
+    total = sum(p.quantidade for p in body.producao)
+    db.add(PecAgenteExecucao(municipio_id=m.id, tipo="producao", status=status, competencia=body.competencia,
+                             registros=total, agente_versao=body.agente_versao, pec_versao=body.pec_versao,
+                             ip_origem=ip_de(request),
+                             mensagem=f"{total} registros em {len(body.producao)} linhas"
+                                      + (f" · {len(body.avisos)} aviso(s)" if body.avisos else "")))
+    await db.commit()
+    return {"ok": True, "status": status, "competencia": body.competencia}
+
+
+def _somar(linhas: list[dict], chave) -> list[dict]:
+    acc: dict = {}
+    for l in linhas:
+        k = chave(l)
+        item = acc.setdefault(k, {"quantidade": 0, "por_tipo": {}})
+        item["quantidade"] += l["quantidade"]
+        item["por_tipo"][l["tipo"]] = item["por_tipo"].get(l["tipo"], 0) + l["quantidade"]
+    return [{"chave": k, **v} for k, v in sorted(acc.items(), key=lambda kv: -kv[1]["quantidade"])]
+
+
+@router.get("/producao/painel")
+async def painel_producao(current: SessaoMunicipal, db: DbDep, competencia: str = Query("")):
+    competencias = [c for (c,) in (await db.execute(
+        select(PecProducaoLote.competencia).where(PecProducaoLote.municipio_id == current.municipio_id)
+        .order_by(PecProducaoLote.competencia.desc()))).all()]
+    stmt = select(PecProducaoLote).where(PecProducaoLote.municipio_id == current.municipio_id)
+    if competencia:
+        stmt = stmt.where(PecProducaoLote.competencia == competencia)
+    lote = (await db.execute(stmt.order_by(PecProducaoLote.competencia.desc()).limit(1))).scalar_one_or_none()
+    treinamento = str(getattr(current, "municipio_ibge", "") or "") == IBGE_TREINAMENTO
+    situacao = await situacao_agente(db, current.municipio_id)
+    base = {"competencias": competencias, "agente": situacao["estado"], "treinamento": treinamento,
+            "rotulos": ROTULOS_PRODUCAO}
+    if not lote:
+        return {**base, "status": "aguardando_agente", "lote": None}
+    p = lote.payload or {}
+    linhas = p.get("producao", [])
+    por_tipo = {t: 0 for t in ROTULOS_PRODUCAO}
+    for l in linhas:
+        por_tipo[l["tipo"]] = por_tipo.get(l["tipo"], 0) + l["quantidade"]
+    por_equipe = [{"ine": k[0], "equipe": k[1], "quantidade": v["quantidade"], "por_tipo": v["por_tipo"]}
+                  for k, v in ((x["chave"], x) for x in _somar(linhas, lambda l: (l.get("ine"), l.get("equipe") or "")))]
+    por_cbo = [{"cbo": k[0], "ocupacao": k[1], "quantidade": v["quantidade"], "por_tipo": v["por_tipo"]}
+               for k, v in ((x["chave"], x) for x in _somar(linhas, lambda l: (l.get("cbo"), l.get("ocupacao") or "")))]
+    return {**base, "status": "ok",
+            "lote": {"competencia": lote.competencia, "recebido_em": _iso(lote.recebido_em),
+                     "gerado_em": _iso(lote.gerado_em), "pec_versao": lote.pec_versao,
+                     "total": sum(por_tipo.values()), "por_tipo": por_tipo, "por_equipe": por_equipe,
+                     "por_cbo": por_cbo, "cadastro": p.get("cadastro"), "avisos": p.get("avisos", [])},
+            "fonte": "e-SUS PEC de treinamento (agente local, só contagens) — dados fictícios de simulação"}

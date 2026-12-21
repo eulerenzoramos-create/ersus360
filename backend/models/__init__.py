@@ -28,7 +28,7 @@ from models.inconsistencia import (
 )
 from models.credencial_municipio import CredencialMunicipio
 from models.email_diario import EmailDiarioLog, StatusEnvio
-from models.pec_agente import PecAgenteExecucao, PecAcsLote, PecEsquemaRelatorio, PecInconsistenciaLote
+from models.pec_agente import PecAgenteExecucao, PecAcsLote, PecEsquemaRelatorio, PecInconsistenciaLote, PecProducaoLote
 from models.licenca import MunicipioModulo  # ERSUS360 2.0 — licenciamento por módulo
 from models.radar_aps import RadarApsMunicipio, RadarApsResultado, RadarApsMalha, RadarApsColeta  # noqa: F401
 from models.radar_aps_plano import RadarApsAcao, RadarApsAcompanhamento  # noqa: F401
