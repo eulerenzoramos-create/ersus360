@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { api } from "../lib/api";
+import { type Foco } from "./RadarApsEscolha";
 import { RaioX } from "./RadarApsRaiox";
 import { Aviso, C, Cartao, Filtro, Numero, botao, curto, erroDe, inteiro, linkBtn, n1, td, tdD, th, thD, thFixo, type Op } from "./radarApsUi";
 
@@ -38,8 +39,9 @@ const sinal = (v: number | null) => v == null ? "—" : `${v > 0 ? "▲ +" : v <
 const rotulo = (i: { nome: string; equipe: string }) => i.nome.includes(`(${i.equipe})`) ? i.nome : `${i.nome} (${i.equipe})`;
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export function AnaliseEstado({ ibge, abrirPlano }: { ibge: string; abrirPlano: () => void }) {
-  const [uf, setUf] = useState("");
+/** `ibge` = município da sessão (só para o botão do plano de ação); `foco` = município escolhido na tela para destacar. */
+export function AnaliseEstado({ ibge, foco, abrirPlano }: { ibge: string; foco: Foco; abrirPlano: () => void }) {
+  const [uf, setUf] = useState(foco?.uf ?? "");
   const [quad, setQuad] = useState("");
   const [ordem, setOrdem] = useState("posicao");
   const [so, setSo] = useState("");
@@ -48,7 +50,7 @@ export function AnaliseEstado({ ibge, abrirPlano }: { ibge: string; abrirPlano: 
   const [grupo, setGrupo] = useState<"regiao" | "macro">("regiao");
   const [raiox, setRaiox] = useState<string | null>(null);
   const [termo, setTermo] = useState("");
-  const params = { ...(uf && { uf }), ...(quad && { quadrimestre: quad }) };
+  const params = { ...(uf && { uf }), ...(quad && { quadrimestre: quad }), ...(foco && { municipio: foco.ibge }) };
   const q = useQuery<Analise>({ queryKey: ["radar-aps-analise", params], placeholderData: p => p,
     queryFn: () => api.get("/api/radar-aps/analise", { params }).then(r => r.data) });
   const d = q.data;
@@ -114,6 +116,7 @@ export function AnaliseEstado({ ibge, abrirPlano }: { ibge: string; abrirPlano: 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16, alignItems: "flex-end" }}>
         {d.ufs.length > 1 && <Filtro rotulo="Estado" valor={d.uf} opcoes={d.ufs} onChange={v => { setUf(v); setQuad(""); setRegiao(""); }} />}
         <Filtro rotulo="Quadrimestre" valor={d.quadrimestre ?? ""} onChange={setQuad} opcoes={d.quadrimestres} />
+        {foco && <button style={botao} onClick={() => abrir(foco.ibge)}>Ver o raio-x de {foco.nome}</button>}
       </div>
 
       <Cartao titulo="Consultar qualquer município">
@@ -198,7 +201,7 @@ export function AnaliseEstado({ ibge, abrirPlano }: { ibge: string; abrirPlano: 
               return <tr key={m.ibge} style={{ borderTop: `1px solid ${C.borda}`, background: m.ibge === sel ? C.linha : undefined }}>
                 <td style={td}>{g.posicao_uf ? `${g.posicao_uf}º` : "—"}</td>
                 <td style={td}><button style={{ ...linkBtn, fontWeight: m.do_usuario ? 700 : 400 }} onClick={() => abrir(m.ibge)}
-                  aria-pressed={m.ibge === sel}>{m.nome}</button>{m.do_usuario && <span style={{ color: C.muted, fontSize: 12 }}> (sessão)</span>}</td>
+                  aria-pressed={m.ibge === sel}>{m.nome}</button>{m.do_usuario && <span style={{ color: C.muted, fontSize: 12 }}> (escolhido)</span>}</td>
                 {RECS.map(x => {
                   const i = m.recortes[x].indice, med = d.medianas[x];
                   const abaixo = i != null && med != null && i < med;

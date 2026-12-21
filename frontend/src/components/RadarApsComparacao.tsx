@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../lib/api";
+import { type Foco } from "./RadarApsEscolha";
 import { EntreEstados, TodosMunicipios } from "./RadarApsNacional";
 import { Aviso, C, CLASSES, Cartao, Filtro, Numero, botao, curto, dicaBox, erroDe, inteiro, linkBtn, lista, n1, td, tdD, th,
   thD, thFixo, traco, type Op } from "./radarApsUi";
@@ -33,11 +34,12 @@ const FAIXAS: [number, string, string][] = [[90, "#0f4a96", "90 ou mais"], [80, 
 const SEM_DADO = "#d4d4d4";
 const corDe = (v: number | null | undefined) => v == null ? SEM_DADO : FAIXAS.find(f => v >= f[0])![1];
 
-/** `ibge` = município da sessão. Sem ele, é a página pública: só leitura, sem destaque de município. */
-export function Comparacao({ ibge }: { ibge?: string }) {
+/** `ibge` = município da sessão (área restrita). Sem ele, é a página pública: só leitura.
+ *  `foco` = município escolhido na tela para destacar; sem escolha, nenhum vem destacado. */
+export function Comparacao({ ibge, foco }: { ibge?: string; foco?: Foco }) {
   const base = ibge ? "/api/radar-aps" : "/api/publico/radar-aps";
   const qc = useQueryClient();
-  const [uf, setUf] = useState("");
+  const [uf, setUf] = useState(foco?.uf ?? "");
   const [quad, setQuad] = useState("");
   const [recorte, setRecorte] = useState("geral");
   const [porte, setPorte] = useState("");
@@ -49,14 +51,14 @@ export function Comparacao({ ibge }: { ibge?: string }) {
   const [metodo, setMetodo] = useState(false);
 
   const params = { recorte, ...(uf && { uf }), ...(quad && { quadrimestre: quad }), ...(porte && { porte }), ...(regiao && { regiao }),
-    ...(macro && { macro }), ...(saude && { regiao_saude: saude }) };
+    ...(macro && { macro }), ...(saude && { regiao_saude: saude }), ...(foco && { municipio: foco.ibge }) };
   const rk = useQuery<Ranking>({ queryKey: ["radar-aps", base, params], placeholderData: p => p,
     queryFn: () => api.get(`${base}/ranking`, { params }).then(r => r.data) });
   const temDado = rk.data?.situacao_dado === "oficial_publicado";
   const malha = useQuery<Geo>({ queryKey: ["radar-aps-malha", base, rk.data?.uf], enabled: temDado, retry: false, staleTime: Infinity,
     queryFn: () => api.get(`${base}/malha`, { params: { uf: rk.data!.uf } }).then(r => r.data) });
   const noRanking = rk.data?.municipios.find(m => m.do_usuario);
-  const sel = escolhido ?? (noRanking ? ibge! : rk.data?.municipios[0]?.ibge ?? null);
+  const sel = escolhido ?? (noRanking ? noRanking.ibge : rk.data?.municipios[0]?.ibge ?? null);
   const det = useQuery<Detalhe>({ queryKey: ["radar-aps-mun", base, sel], enabled: temDado && !!sel, retry: false,
     queryFn: () => api.get(`${base}/municipio/${sel}`).then(r => r.data) });
   const sinc = useMutation({ mutationFn: () => api.post("/api/radar-aps/sincronizar", null, { params: { uf: rk.data?.uf } }).then(r => r.data),
@@ -67,7 +69,10 @@ export function Comparacao({ ibge }: { ibge?: string }) {
   const filtrado = !!(porte || regiao || macro || saude);
   const irPara = (novaUf: string, municipio: string | null = null) => {
     setUf(novaUf); setQuad(""); setRegiao(""); setMacro(""); setSaude(""); setEscolhido(municipio); setVisao("estado"); };
-  const comuns = d && { base, recortes: d.recortes, portes: d.portes, recorte, aoRecorte: setRecorte };
+  const comuns = d && { base, recortes: d.recortes, portes: d.portes, recorte, aoRecorte: setRecorte, foco };
+  // trocou o município escolhido: abre o estado dele, sem filtros
+  const [ultimoFoco, setUltimoFoco] = useState(foco?.ibge);
+  if (foco?.ibge !== ultimoFoco) { setUltimoFoco(foco?.ibge); if (foco) irPara(foco.uf); else setEscolhido(null); }
 
   return (
     <>
