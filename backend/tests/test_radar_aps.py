@@ -190,9 +190,76 @@ def test_radar_so_le_tabelas_publicas():
     """Trava: o Radar mostra outros municípios, então não pode importar modelo com dado interno."""
     import re
     raiz = Path(__file__).resolve().parent.parent
-    for arq in ("services/radar_aps.py", "services/radar_aps_coleta.py", "services/radar_aps_nacional.py", "routers/radar_aps_publico.py", "routers/radar_aps.py"):
+    for arq in ("services/radar_aps.py", "services/radar_aps_coleta.py", "services/radar_aps_nacional.py", "routers/radar_aps_publico.py", "routers/radar_aps.py", "services/radar_aps_raiox.py"):
         modelos = set(re.findall(r"from models\.(\w+)", (raiz / arq).read_text(encoding="utf-8")))
         assert modelos <= {"radar_aps"}, (arq, modelos)
     from models import radar_aps as m
     for t in (m.RadarApsMunicipio, m.RadarApsResultado, m.RadarApsMalha, m.RadarApsColeta):
         assert "municipio_id" not in t.__table__.columns
+
+
+async def test_analise_de_todos_os_municipios_do_estado(ambiente, monkeypatch):
+    c = ambiente["client"]
+    h = _h(await _token(c, "gestor.apui@teste.gov.br"))
+    assert (await c.get("/api/radar-aps/analise")).status_code == 401
+    vazio = (await c.get("/api/radar-aps/analise", headers=h)).json()
+    assert vazio["situacao_dado"] == "nao_disponivel" and vazio["municipios"] == []
+
+    _fontes(monkeypatch)
+    assert (await c.post("/api/radar-aps/sincronizar", headers=h)).status_code == 200
+    a = (await c.get("/api/radar-aps/analise", headers=h)).json()
+    rk = (await c.get("/api/radar-aps/ranking", headers=h)).json()
+    assert a["quadrimestre"] == "2026Q2" and a["quadrimestre_anterior"] == "2026Q1"
+    assert len(a["municipios"]) == 5 and a["resumo"]["total"] == 5
+    ap = _apui(a)
+    assert ap["do_usuario"] and ap["recortes"]["geral"]["indice"] == 83.0 == _apui(rk)["indice"]
+    assert ap["recortes"]["geral"]["posicao_uf"] == _apui(rk)["posicao_uf"]
+    assert ap["recortes"]["vinculo"]["indice"] == 63.9
+    assert a["medianas"]["geral"] == rk["mediana"]
+    # cada recorte abaixo da mediana é mesmo menor que ela
+    for m in a["municipios"]:
+        for r in m["abaixo_da_mediana"]:
+            assert m["recortes"][r]["indice"] < a["medianas"][r]
+    # indicadores do estado: soma das contagens públicas de cada município, sem nome de equipe
+    assert a["indicadores"] and all(set(i) >= {"nome", "equipe", "regular", "pct_abaixo_de_bom", "municipios"} for i in a["indicadores"])
+    pct = [i["pct_abaixo_de_bom"] for i in a["indicadores"]]
+    assert pct == sorted(pct, reverse=True)
+    assert all("ine" not in i for i in a["indicadores"]) and all("ine" not in m for m in a["municipios"])
+    antes = (await c.get("/api/radar-aps/analise?quadrimestre=2026Q1", headers=h)).json()
+    assert antes["quadrimestre"] == "2026Q1" and antes["quadrimestre_anterior"] is None
+    assert antes["resumo"]["melhoraram"] == antes["resumo"]["pioraram"] == 0
+
+
+async def test_raiox_de_qualquer_municipio_e_simulacao(ambiente, monkeypatch):
+    c = ambiente["client"]
+    h = _h(await _token(c, "gestor.apui@teste.gov.br"))
+    assert (await c.get("/api/radar-aps/raiox/1300144")).status_code == 401
+    _fontes(monkeypatch)
+    assert (await c.post("/api/radar-aps/sincronizar", headers=h)).status_code == 200
+
+    e = (await c.get("/api/radar-aps/analise", headers=h)).json()
+    assert e["estado"]["geral"]["indice"] is not None and e["brasil"]["municipios"] == 5
+    assert e["estado"]["geral"]["brasil"] == e["brasil"]["indice"]   # só AM no Radar: Brasil = AM
+    ap = _apui(e)
+    assert ap["posicao_brasil"] == ap["recortes"]["geral"]["posicao_uf"]
+    for g in (e["regioes_saude"], e["macrorregioes"]):
+        pos = [x["posicao"] for x in g if x["posicao"]]
+        assert pos == sorted(pos)
+
+    # outro município, de fora da sessão
+    r = (await c.get("/api/radar-aps/raiox/1302603", headers=h)).json()
+    assert r["nome"] == "Manaus" and r["situacao_dado"] == "oficial_publicado"
+    a = (await c.get("/api/radar-aps/raiox/1300144", headers=h)).json()
+    assert a["geral"]["indice"] == 83.0 and a["posicoes"]["estado"][0] == ap["recortes"]["geral"]["posicao_uf"]
+    assert [x["id"] for x in a["componentes"]] == ["geral", "vinculo", "qualidade", "bucal", "emulti"]
+    assert a["indicadores"] and all(i["total_uf"] >= 1 for i in a["indicadores"] if i["posicao_uf"])
+    assert a["texto"] and "Apuí" in a["texto"][0] and a["vizinhos"]
+    assert any(v["do_municipio"] for v in a["vizinhos"])
+    assert all(i["abaixo_de_bom"] > 0 for i in a["pontos_que_faltam"])
+    cen = {x["id"]: x for x in a["cenarios"]}
+    # subir de faixa nunca piora o índice nem a posição; duas faixas ≥ uma faixa
+    assert cen["uma"]["indice"] >= 83.0 and cen["duas"]["indice"] >= cen["uma"]["indice"]
+    assert cen["duas"]["posicao_uf"] <= cen["uma"]["posicao_uf"] <= a["posicoes"]["estado"][0]
+    assert cen["ate_bom"]["indice"] >= 83.0 and all(x["ganho"] >= 0 for x in a["cenarios"])
+    assert (await c.get("/api/radar-aps/raiox/9999999", headers=h)).status_code == 404
+    assert "ine" not in r and all("ine" not in i for i in r["indicadores"])

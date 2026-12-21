@@ -20,7 +20,7 @@ type Ranking = { uf: string; uf_nome: string; ufs: Op[]; recortes: Op[]; portes:
 type Hist = { quadrimestre: string; nome: string; recortes: Record<string, Cont & { indice: number | null;
   posicao_uf: number | null; avaliados_uf: number; mediana_uf: number | null; avaliacoes: number }> };
 type Ind = Cont & { co: number; nome: string; equipe: string };
-type Detalhe = { ibge: string; nome: string; regiao_saude: string | null; macrorregiao: string | null; populacao: number | null; populacao_ano: number | null;
+export type Detalhe = { ibge: string; nome: string; regiao_saude: string | null; macrorregiao: string | null; populacao: number | null; populacao_ano: number | null;
   historico: Hist[]; quadrimestre: string | null; indicadores: Ind[]; dimensoes: Ind[] };
 type Metodo = { versao: string; nome: string; aviso: string; passos: string[]; limites: string[];
   escalas: { componente: string; equipe: string; pontos: Cont; valores: Cont; norma: string }[];
@@ -214,7 +214,7 @@ function Mapa({ uf, nome, geo, linhas, sel, aoEscolher }: { uf: string; nome: st
   );
 }
 
-function Evolucao({ det, recorte, nomeRecorte }: { det: Detalhe; recorte: string; nomeRecorte: string }) {
+export function Evolucao({ det, recorte, nomeRecorte }: { det: Detalhe; recorte: string; nomeRecorte: string }) {
   const dados = det.historico.map(h => ({ q: curto(h.quadrimestre), nome: h.nome, v: h.recortes[recorte].indice,
     med: h.recortes[recorte].mediana_uf, pos: h.recortes[recorte].posicao_uf, tot: h.recortes[recorte].avaliados_uf }));
   return (
@@ -245,7 +245,7 @@ function Evolucao({ det, recorte, nomeRecorte }: { det: Detalhe; recorte: string
   );
 }
 
-function Indicadores({ det }: { det: Detalhe }) {
+export function Indicadores({ det }: { det: Detalhe }) {
   const linhas = [...det.dimensoes, ...det.indicadores];
   if (!linhas.length) return null;
   return (

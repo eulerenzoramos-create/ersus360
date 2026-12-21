@@ -6,6 +6,7 @@ import { Auditoria } from "../components/RadarApsAuditoria";
 import { SaudeBucal } from "../components/RadarApsBucal";
 import { Comparacao } from "../components/RadarApsComparacao";
 import { Documentos } from "../components/RadarApsDocumentos";
+import { AnaliseEstado } from "../components/RadarApsEstado";
 import { Financeiro } from "../components/RadarApsFinanceiro";
 import { FichaEquipe, MeuMunicipio } from "../components/RadarApsMunicipio";
 import { PlanoAcao } from "../components/RadarApsPlano";
@@ -13,7 +14,7 @@ import { Vinculo } from "../components/RadarApsVinculo";
 import { C } from "../components/radarApsUi";
 import { useMunicipioAtivo } from "../lib/municipio";
 
-const ABAS = [["ranking", "Ranking"], ["municipio", "Meu município"], ["equipes", "Equipes"], ["vinculo", "Vínculo"],
+const ABAS = [["ranking", "Ranking"], ["estado", "Análise do estado"], ["municipio", "Meu município"], ["equipes", "Equipes"], ["vinculo", "Vínculo"],
   ["bucal", "Saúde bucal"], ["auditoria", "Auditoria"], ["financeiro", "Financeiro"], ["plano", "Plano de ação"], ["documentos", "Documentos"]] as const;
 
 export default function RadarAps() {
@@ -31,7 +32,7 @@ export default function RadarAps() {
             style={{ background: "none", border: "none", borderBottom: `3px solid ${aba === id ? C.azul : "transparent"}`, cursor: "pointer",
               padding: "10px 14px", fontSize: 14, fontWeight: aba === id ? 700 : 500, color: aba === id ? C.navy : C.muted }}>{nome}</button>)}
         </nav>
-        {aba === "ranking" ? <Comparacao ibge={ibge} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
+        {aba === "ranking" ? <Comparacao ibge={ibge} /> : aba === "estado" ? <AnaliseEstado ibge={ibge} abrirPlano={() => abrir("plano")} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
           : aba === "equipes"
           ? <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} verVinculo={i => abrir("vinculo", i)} />
           : aba === "bucal" ? <SaudeBucal ine={url.get("equipe")} escolher={i => setUrl({ aba: "bucal", equipe: i })} />
