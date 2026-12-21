@@ -100,7 +100,7 @@ async def test_entre_estados_e_todos_os_municipios(ambiente, monkeypatch):
         await coleta.sincronizar_uf(db, "AM", forcar=True)
     await _roraima(S)
     h = _h(await _token(c, GESTOR))
-    e = (await c.get("/api/radar-aps/estados?recorte=vinculo", headers=h)).json()
+    e = (await c.get("/api/radar-aps/estados?recorte=vinculo&uf_destaque=AM", headers=h)).json()
     assert [x["uf"] for x in e["estados"]] == ["RR", "AM"] and e["estados"][0]["indice"] == 100.0
     assert e["completo"] is False and e["sem_dado"] == ["Acre"] and e["estados"][1]["do_usuario"]
     # o índice do estado é a média de todas as avaliações, não a média dos municípios
@@ -108,14 +108,15 @@ async def test_entre_estados_e_todos_os_municipios(ambiente, monkeypatch):
         comp = [x for r in (await db.execute(select(RadarApsResultado.componentes).where(
             RadarApsResultado.uf == "AM", RadarApsResultado.quadrimestre == "2026Q2"))).scalars() for x in r]
     assert e["estados"][1]["indice"] == radar.calcular(comp, "vinculo")["indice"]
-    n = (await c.get("/api/radar-aps/nacional", headers=h)).json()
-    uf = (await c.get("/api/radar-aps/ranking", headers=h)).json()
+    assert (await c.get("/api/radar-aps/nacional", headers=h)).json()["meu_municipio"] is None      # sem escolha, sem destaque
+    n = (await c.get("/api/radar-aps/nacional?municipio=1300144", headers=h)).json()
+    uf = (await c.get("/api/radar-aps/ranking?municipio=1300144", headers=h)).json()
     no_uf = next(m for m in uf["municipios"] if m["do_usuario"])
     assert n["avaliados"] == 6 and n["meu_municipio"]["indice"] == no_uf["indice"]
     assert n["meu_municipio"]["posicao"] == no_uf["posicao_uf"] + 1                                       # Boa Vista entra na frente
     b = (await c.get("/api/radar-aps/nacional?busca=APUI", headers=h)).json()
     assert [(m["nome"], m["posicao"]) for m in b["municipios"]] == [("Apuí", n["meu_municipio"]["posicao"])]   # busca não muda a posição
-    assert (await c.get("/api/radar-aps/nacional?porte=acima100", headers=h)).json()["meu_municipio"] is None
+    assert (await c.get("/api/radar-aps/nacional?porte=acima100&municipio=1300144", headers=h)).json()["meu_municipio"] is None
     assert (await c.get("/api/radar-aps/nacional?pagina=9", headers=h)).json()["municipios"] == []
     monkeypatch.setenv("RADAR_APS_UFS", "AM")                                                             # estado desligado sai da conta
     assert (await c.get("/api/radar-aps/nacional", headers=h)).json()["avaliados"] == 5

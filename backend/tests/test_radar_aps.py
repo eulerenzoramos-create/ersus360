@@ -106,6 +106,8 @@ async def test_coleta_ranking_filtros_e_historico(ambiente, monkeypatch):
     assert (await c.post("/api/radar-aps/sincronizar", headers=h)).status_code == 429
 
     g = (await c.get("/api/radar-aps/ranking", headers=h)).json()
+    assert not any(m["do_usuario"] for m in g["municipios"])      # nenhum município vem destacado por padrão
+    g = (await c.get("/api/radar-aps/ranking?municipio=1300144", headers=h)).json()
     assert g["quadrimestre"] == "2026Q2" and g["quadrimestre_anterior"] == "2026Q1" and g["total_uf"] == 5
     assert _apui(g)["do_usuario"] and _apui(g)["indice"] == 83.0 and _apui(g)["porte"] == "ate50"
     pos = [m["posicao"] for m in g["municipios"]]
@@ -207,7 +209,8 @@ async def test_analise_de_todos_os_municipios_do_estado(ambiente, monkeypatch):
 
     _fontes(monkeypatch)
     assert (await c.post("/api/radar-aps/sincronizar", headers=h)).status_code == 200
-    a = (await c.get("/api/radar-aps/analise", headers=h)).json()
+    assert not any(m["do_usuario"] for m in (await c.get("/api/radar-aps/analise", headers=h)).json()["municipios"])
+    a = (await c.get("/api/radar-aps/analise?municipio=1300144", headers=h)).json()
     rk = (await c.get("/api/radar-aps/ranking", headers=h)).json()
     assert a["quadrimestre"] == "2026Q2" and a["quadrimestre_anterior"] == "2026Q1"
     assert len(a["municipios"]) == 5 and a["resumo"]["total"] == 5

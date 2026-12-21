@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { type Foco } from "./RadarApsEscolha";
 import { Aviso, C, Cartao, Filtro, Numero, botao, curto, erroDe, inteiro, linkBtn, n1, td, tdD, th, thD, type Op } from "./radarApsUi";
 
 type Base = { quadrimestre: string | null; quadrimestre_anterior: string | null; quadrimestres: Op[]; completo: boolean; estados_com_dado: number };
@@ -13,7 +14,7 @@ type Municipio = Linha & { ibge: string };
 type Estados = Base & { estados: Estado[]; sem_dado: string[] };
 type Nacional = Base & { municipios: Municipio[]; pagina: number; paginas: number; encontrados: number; avaliados: number;
   mediana: number | null; regioes_pais: string[]; meu_municipio?: Municipio | null };
-type Props = { base: string; recortes: Op[]; portes: Op[]; recorte: string; aoRecorte: (r: string) => void };
+type Props = { base: string; recortes: Op[]; portes: Op[]; recorte: string; aoRecorte: (r: string) => void; foco?: Foco };
 
 const onde = (b: Base) => b.completo ? "Brasil" : `${b.estados_com_dado} estados coletados`;
 const tabela = { width: "100%", borderCollapse: "collapse", fontSize: 13.5, fontVariantNumeric: "tabular-nums" } as const;
@@ -23,9 +24,9 @@ function Incompleto({ b }: { b: Base }) {
     A comparação inclui só os {b.estados_com_dado} estados já coletados. Não é um ranking nacional.</p>;
 }
 
-export function EntreEstados({ base, recortes, recorte, aoRecorte, aoAbrir }: Props & { aoAbrir: (uf: string) => void }) {
+export function EntreEstados({ base, recortes, recorte, aoRecorte, aoAbrir, foco }: Props & { aoAbrir: (uf: string) => void }) {
   const [quad, setQuad] = useState("");
-  const params = { recorte, ...(quad && { quadrimestre: quad }) };
+  const params = { recorte, ...(quad && { quadrimestre: quad }), ...(foco && { uf_destaque: foco.uf }) };
   const q = useQuery<Estados>({ queryKey: ["radar-aps", base, "estados", params], placeholderData: keepPreviousData,
     queryFn: () => api.get(`${base}/estados`, { params }).then(r => r.data) });
   if (q.isLoading) return <p style={{ color: C.muted }}>Carregando os estados…</p>;
@@ -51,7 +52,7 @@ export function EntreEstados({ base, recortes, recorte, aoRecorte, aoAbrir }: Pr
     </Cartao></>;
 }
 
-export function TodosMunicipios({ base, recortes, portes, recorte, aoRecorte, aoAbrir }: Props & { aoAbrir: (uf: string, ibge: string) => void }) {
+export function TodosMunicipios({ base, recortes, portes, recorte, aoRecorte, aoAbrir, foco }: Props & { aoAbrir: (uf: string, ibge: string) => void }) {
   const [quad, setQuad] = useState("");
   const [porte, setPorte] = useState("");
   const [regiao, setRegiao] = useState("");
@@ -59,7 +60,7 @@ export function TodosMunicipios({ base, recortes, portes, recorte, aoRecorte, ao
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
   const mudar = (f: (v: string) => void) => (v: string) => { f(v); setPagina(1); };
-  const params = { recorte, pagina, ...(quad && { quadrimestre: quad }), ...(porte && { porte }), ...(regiao && { regiao_pais: regiao }), ...(busca && { busca }) };
+  const params = { recorte, pagina, ...(quad && { quadrimestre: quad }), ...(porte && { porte }), ...(regiao && { regiao_pais: regiao }), ...(busca && { busca }), ...(foco && { municipio: foco.ibge }) };
   const q = useQuery<Nacional>({ queryKey: ["radar-aps", base, "nacional", params], placeholderData: keepPreviousData,
     queryFn: () => api.get(`${base}/nacional`, { params }).then(r => r.data) });
   if (q.isLoading) return <p style={{ color: C.muted }}>Carregando os municípios…</p>;

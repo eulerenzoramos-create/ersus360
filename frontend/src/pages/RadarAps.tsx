@@ -6,6 +6,7 @@ import { Auditoria } from "../components/RadarApsAuditoria";
 import { SaudeBucal } from "../components/RadarApsBucal";
 import { Comparacao } from "../components/RadarApsComparacao";
 import { Documentos } from "../components/RadarApsDocumentos";
+import { EscolhaMunicipio, useFoco } from "../components/RadarApsEscolha";
 import { AnaliseEstado } from "../components/RadarApsEstado";
 import { Financeiro } from "../components/RadarApsFinanceiro";
 import { FichaEquipe, MeuMunicipio } from "../components/RadarApsMunicipio";
@@ -21,7 +22,10 @@ export default function RadarAps() {
   const { ibge } = useMunicipioAtivo();
   const [url, setUrl] = useSearchParams();
   const aba = ABAS.some(a => a[0] === url.get("aba")) ? url.get("aba")! : "ranking";
-  const abrir = (nova: string, ine?: string) => { setUrl({ aba: nova, ...(ine && { equipe: ine }) }); window.scrollTo(0, 0); };
+  const mun = /^\d{7}$/.test(url.get("mun") ?? "") ? url.get("mun") : null;   // município escolhido na tela (nenhum por padrão)
+  const foco = useFoco(mun);
+  const abrir = (nova: string, ine?: string) => { setUrl({ aba: nova, ...(ine && { equipe: ine }), ...(mun && { mun }) }); window.scrollTo(0, 0); };
+  const escolher = (i: string | null) => setUrl({ aba, ...(i && { mun: i }) });
   return (
     <div>
       <PageHeader title="Radar APS" Icon={Radar}
@@ -32,7 +36,8 @@ export default function RadarAps() {
             style={{ background: "none", border: "none", borderBottom: `3px solid ${aba === id ? C.azul : "transparent"}`, cursor: "pointer",
               padding: "10px 14px", fontSize: 14, fontWeight: aba === id ? 700 : 500, color: aba === id ? C.navy : C.muted }}>{nome}</button>)}
         </nav>
-        {aba === "ranking" ? <Comparacao ibge={ibge} /> : aba === "estado" ? <AnaliseEstado ibge={ibge} abrirPlano={() => abrir("plano")} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
+        {(aba === "ranking" || aba === "estado") && <EscolhaMunicipio foco={foco} carregando={!!mun && !foco} escolher={escolher} />}
+        {aba === "ranking" ? <Comparacao ibge={ibge} foco={foco} /> : aba === "estado" ? <AnaliseEstado key={foco?.ibge ?? ""} ibge={ibge} foco={foco} abrirPlano={() => abrir("plano")} /> : aba === "municipio" ? <MeuMunicipio abrirEquipe={i => abrir("equipes", i)} />
           : aba === "equipes"
           ? <FichaEquipe ine={url.get("equipe")} escolher={i => abrir("equipes", i)} verVinculo={i => abrir("vinculo", i)} />
           : aba === "bucal" ? <SaudeBucal ine={url.get("equipe")} escolher={i => setUrl({ aba: "bucal", equipe: i })} />
