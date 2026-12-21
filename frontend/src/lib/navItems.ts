@@ -325,6 +325,11 @@ export const NAV_ITEMS: NavItem[] = [
     description:"Configuração da integração com o Prontuário Eletrônico do Cidadão — e-SUS PEC",
     keywords:["pec","esus","integração","prontuário","configuração","ledi","mivdt","graphql"] },
 
+  { id:"pec-simulacao",       category:"Administração", subcategory:"Integrações", order:605, iconName:"FlaskConical", isNew:true,
+    title:"Simulação com o PEC de treinamento", shortTitle:"Simulação PEC", route:"/pec-simulacao", roles:ROLES_AUD,
+    description:"Atendimentos, visitas, procedimentos, vacinação e cadastros simulados no e-SUS PEC de treinamento, por equipe e CBO, e inconsistências de cadastro — dados fictícios",
+    keywords:["pec","esus","e-sus","simulação","simular","treinamento","produção","atendimento","relatório","cadastro","inconsistência","cbo","equipe","teste"] },
+
   { id:"esus-pec-teste",      category:"Administração", subcategory:"Integrações", order:604, iconName:"FlaskConical", isNew:true,
     title:"e-SUS PEC — Servidor de Teste", shortTitle:"e-SUS PEC Teste", route:"/esus-pec-teste", roles:ROLES_AUD,
     description:"Versão de treinamento do e-SUS APS PEC, padrão do Ministério da Saúde (credenciada no DF, dados fictícios) — verifica se responde e abre no navegador",
