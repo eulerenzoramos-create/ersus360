@@ -27,6 +27,7 @@ class Secao:
     notas: list[str] = field(default_factory=list)            # depois da tabela
     paisagem: bool = False                                     # página deitada
     alinhamento: str = "esquerda"                              # esquerda | centro | direita
+    imagens: list[tuple[bytes, str]] = field(default_factory=list)   # (PNG ou JPEG, legenda), depois da tabela; fora do Excel
 
 
 @dataclass
@@ -51,6 +52,14 @@ def _txt(v) -> str:
 def _pesos(t: Tabela) -> list[float]:
     p = t.pesos or [1] * len(t.colunas)
     return [x / sum(p) for x in p]
+
+
+def _caber(img: bytes, larg: float, alt: float) -> tuple[float, float]:
+    """Largura e altura, em cm, para a imagem caber no espaço sem deformar."""
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(img)).size
+    e = min(larg / w, alt / h)
+    return w * e, h * e
 
 
 def docx(d: Documento) -> bytes:
@@ -119,6 +128,15 @@ def docx(d: Documento) -> bytes:
                             f.set(qn(f"w:{a}"), b)
                         c._tc.get_or_add_tcPr().append(f)
             w.add_paragraph().paragraph_format.space_after = Pt(2)
+        for img, legenda in x.imagens:
+            lg, at = _caber(img, 26.3 if deitada else 16.2, 14.2 if deitada else 9.5)
+            p = w.add_paragraph()
+            p.alignment, p.paragraph_format.keep_with_next, p.paragraph_format.space_after = AL.CENTER, bool(legenda), Pt(2)
+            p.add_run().add_picture(io.BytesIO(img), width=Cm(lg), height=Cm(at))
+            if legenda:
+                p = w.add_paragraph()
+                p.alignment = AL.CENTER
+                p.add_run(legenda).font.size = Pt(9)
         for t in x.notas:
             for r in w.add_paragraph(t).runs:
                 r.font.size = Pt(9)
@@ -133,7 +151,7 @@ def pdf(d: Documento) -> bytes:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import cm
-    from reportlab.platypus import BaseDocTemplate, Frame, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus import BaseDocTemplate, Frame, Image, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
     buf, navy = io.BytesIO(), colors.HexColor("#0f2a4a")
     ss = getSampleStyleSheet()
     corpo = ParagraphStyle("c", parent=ss["BodyText"], fontSize=10, leading=14)
@@ -141,8 +159,9 @@ def pdf(d: Documento) -> bytes:
     item = ParagraphStyle("i", parent=corpo, leftIndent=16, firstLineIndent=-14)
     cel = ParagraphStyle("cel", parent=corpo, fontSize=8, leading=10)
     nota = ParagraphStyle("n", parent=corpo, fontSize=8.5, leading=11)
+    leg = ParagraphStyle("leg", parent=nota, alignment=TA_CENTER)
     h1 = ParagraphStyle("h1", parent=ss["Heading1"], fontSize=15, leading=19, textColor=navy)
-    h2 = ParagraphStyle("h2", parent=ss["Heading2"], fontSize=12, leading=15, textColor=navy)
+    h2 = ParagraphStyle("h2", parent=ss["Heading2"], keepWithNext=1, fontSize=12, leading=15, textColor=navy)
     rod = ParagraphStyle("r", parent=corpo, fontSize=7, leading=9, textColor=colors.HexColor("#5b6b80"))
 
     def margem(larg: float) -> float:
@@ -186,6 +205,9 @@ def pdf(d: Documento) -> bytes:
                                     ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#94a3b8")),
                                     ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
             els += [Spacer(1, 4), tb, Spacer(1, 4)]
+        for img, legenda in x.imagens:
+            lg, at = _caber(img, 26.3 if deitada else 16.2, 14.2 if deitada else 9.5)
+            els.append(KeepTogether([Image(io.BytesIO(img), lg * cm, at * cm)] + ([Paragraph(t(legenda), leg)] if legenda else []) + [Spacer(1, 6)]))
         els += [Paragraph(t(v), nota) for v in x.notas]
         els.append(Spacer(1, 8))
     doc.build(els)

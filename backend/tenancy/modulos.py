@@ -37,6 +37,7 @@ PREFIXOS_POR_MODULO: dict[str, tuple[str, ...]] = {
         "/api/execucao-fns/", "/api/fns-origem/", "/api/fns-previsao/", "/api/investsus/", "/api/folha/",
         # atenção primária e ACS
         "/api/acs/", "/api/cidadaos/", "/api/mapa-visitas-domiciliares/", "/api/visitas-domiciliares/",
+        "/api/projeto-esfr/",
         # vigilância
         "/api/vigilancia-fvs/",
         # atenção especializada (MAC)

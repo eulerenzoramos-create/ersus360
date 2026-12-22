@@ -32,6 +32,7 @@ from models.pec_agente import PecAgenteExecucao, PecAcsLote, PecEsquemaRelatorio
 from models.licenca import MunicipioModulo  # ERSUS360 2.0 — licenciamento por módulo
 from models.radar_aps import RadarApsMunicipio, RadarApsResultado, RadarApsMalha, RadarApsColeta  # noqa: F401
 from models.radar_aps_plano import RadarApsAcao, RadarApsAcompanhamento  # noqa: F401
+from models.projeto_esfr import ProjetoEsfr, ProjetoEsfrFoto  # noqa: F401
 
 __all__ = [
     # Municipio
