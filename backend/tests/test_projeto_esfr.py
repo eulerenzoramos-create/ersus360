@@ -189,3 +189,40 @@ async def test_rotas_ciclo_completo_e_isolamento(ambiente, monkeypatch):
     async with S() as db:
         assert (await db.get(ProjetoEsfr, pid)).excluido_em                            # some da tela, mas o registro fica
     assert len(await _auditoria(S, "PROJETO_ESFR_DOCUMENTO")) == 3
+
+
+async def test_link_curto_do_google_maps_so_consulta_o_google():
+    import httpx
+
+    vistos = []
+
+    def cliente(destino):
+        def responde(req):
+            vistos.append(str(req.url))
+            return httpx.Response(302, headers={"location": destino})
+        return httpx.AsyncClient(transport=httpx.MockTransport(responde), follow_redirects=False)
+
+    bom = "https://www.google.com/maps?q=-7.5,-60.6"
+    assert await geo.abrir_link_curto("https://maps.app.goo.gl/AbC123?g_st=aw", cliente(bom)) == bom
+    assert vistos == ["https://maps.app.goo.gl/AbC123"]
+    for destino in ("http://169.254.169.254/", "https://google.com.exemplo.net/maps", "https://www.google.com@exemplo.net/", ""):
+        with pytest.raises(geo.ArquivoInvalido):
+            await geo.abrir_link_curto("https://goo.gl/maps/AbC123", cliente(destino))
+    vistos.clear()
+    for link in ("http://localhost/AbC123", "https://maps.app.goo.gl.exemplo.net/AbC123", "https://exemplo.net/?u=https://maps.app.goo.gl/AbC123"):
+        with pytest.raises(geo.ArquivoInvalido):
+            await geo.abrir_link_curto(link, cliente(bom))
+    assert vistos == []
+
+
+def test_kml_so_com_link_de_rede_explica_como_exportar():
+    with pytest.raises(geo.ArquivoInvalido, match="Exporte de novo"):
+        geo.ler_arquivo(b"<kml><Document><NetworkLink><Link><href>https://x</href></Link></NetworkLink></Document></kml>")
+
+
+async def test_abrir_link_exige_perfil_de_edicao(ambiente):
+    c = ambiente["client"]
+    corpo = {"link": "https://exemplo.net/AbC123"}
+    assert (await c.post(f"{URL}/abrir-link", json=corpo)).status_code == 401
+    assert (await c.post(f"{URL}/abrir-link", json=corpo, headers=_h(await _token(c, CONSULTA)))).status_code == 403
+    assert (await c.post(f"{URL}/abrir-link", json=corpo, headers=_h(await _token(c, GESTOR)))).status_code == 422
