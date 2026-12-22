@@ -466,6 +466,8 @@ from routers.radar_aps import router as radar_aps_router
 from routers.radar_aps_publico import router as radar_aps_publico_router
 app.include_router(radar_aps_publico_router)   # sem login; desligado até RADAR_APS_PUBLICO=1
 app.include_router(radar_aps_router)   # Radar APS — comparação pública entre municípios
+from routers.projeto_esfr import router as projeto_esfr_router
+app.include_router(projeto_esfr_router)   # Projeto da equipe ribeirinha (eSFR) com mapa
 from routers.fns_portarias_ia import router as fns_portarias_ia_router  # noqa: E402
 app.include_router(fns_portarias_ia_router)
 from routers.vigilancia_fvs import router as vigilancia_fvs_router
