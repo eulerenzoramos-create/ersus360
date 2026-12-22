@@ -107,6 +107,20 @@ async def importar_mapa(current: SessaoMunicipal, arquivo: UploadFile = File(...
         raise HTTPException(422, str(e)) from e
 
 
+class LinkIn(BaseModel):
+    link: str = Field(min_length=10, max_length=300)
+
+
+@router.post("/abrir-link")
+async def abrir_link(body: LinkIn, current: SessaoMunicipal):
+    """Endereço completo de um link curto do Google Maps, para a tela ler a posição. Nada é gravado aqui."""
+    _pode_editar(current)
+    try:
+        return {"link": await geo.abrir_link_curto(body.link)}
+    except geo.ArquivoInvalido as e:
+        raise HTTPException(422, str(e)) from e
+
+
 @router.get("/{pid}")
 async def abrir(pid: int, current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
     return await _detalhe(db, current, await _projeto(db, current, pid))

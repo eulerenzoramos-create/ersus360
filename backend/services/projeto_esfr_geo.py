@@ -111,10 +111,35 @@ def ler_arquivo(conteudo: bytes) -> dict:
                 elif tag(g) == "Polygon" and len(pts) > 2:
                     r["areas"].append({"nome": nome(m), "pontos": _reduz(pts)})
     if not any(r.values()):
+        if any(tag(x) == "NetworkLink" for x in raiz.iter()):
+            raise ArquivoInvalido("O arquivo só tem um link para o Google Maps. Exporte de novo sem marcar a opção de manter os dados atualizados com link de rede.")
         raise ArquivoInvalido("O arquivo não tem pontos, percursos nem áreas no Brasil.")
     if sum(map(len, r.values())) > MAX_ITENS:
         raise ArquivoInvalido(f"O arquivo tem mais de {MAX_ITENS} itens. Exporte só a pasta do projeto.")
     return r
+
+
+# ── Link curto do Google Maps ─────────────────────────────────────────────
+
+LINK_CURTO = re.compile(r"https://(maps\.app\.goo\.gl/|goo\.gl/maps/)([\w-]{4,60})")
+LINK_LONGO = re.compile(r"https://(www\.|maps\.)?google\.com(\.br)?/")
+
+
+async def abrir_link_curto(link: str, cliente=None) -> str:
+    """Endereço completo por trás do link compartilhado. Só consulta o encurtador do Google e nunca segue para outro site."""
+    import httpx
+
+    m = LINK_CURTO.match(link.strip())
+    if not m:
+        raise ArquivoInvalido("Este não é um link compartilhado pelo Google Maps.")
+    try:
+        async with cliente or httpx.AsyncClient(timeout=10, follow_redirects=False) as cli:
+            destino = (await cli.get(f"https://{m[1]}{m[2]}")).headers.get("location", "")
+    except httpx.HTTPError as e:
+        raise ArquivoInvalido("Não consegui abrir o link agora. Cole os números da posição.") from e
+    if not LINK_LONGO.match(destino):
+        raise ArquivoInvalido("O link não levou a um lugar do Google Maps. Cole os números da posição.")
+    return destino[:4000]
 
 
 # ── Geometria ─────────────────────────────────────────────────────────────
