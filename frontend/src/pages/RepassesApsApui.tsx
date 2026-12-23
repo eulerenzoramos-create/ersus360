@@ -8,6 +8,7 @@
  *
  * Design: inline styles exclusivamente (sem Tailwind — não instalado no projeto).
  */
+import { escHtml } from "../lib/html";
 import { useState, useMemo, useEffect } from "react";
 import { lazy, Suspense } from "react";
 import RepassesFnsPanel from "./RepassesFnsPanel";
@@ -3191,10 +3192,10 @@ function gerarRelatorioContas(
 
   const tabelaContas = contas.map(c => `
     <tr>
-      <td>${c.banco}</td>
-      <td>${c.tipo}</td>
-      <td>${c.agencia || "—"}</td>
-      <td>${c.numero_conta ? `${c.numero_conta}${c.digito ? `-${c.digito}` : ""}` : "—"}</td>
+      <td>${escHtml(c.banco)}</td>
+      <td>${escHtml(c.tipo)}</td>
+      <td>${escHtml(c.agencia || "—")}</td>
+      <td>${escHtml(c.numero_conta ? `${c.numero_conta}${c.digito ? `-${c.digito}` : ""}` : "—")}</td>
       <td style="color:#059669;font-weight:700">${BRL(c.total_entradas)}</td>
       <td style="color:#dc2626;font-weight:700">${BRL(c.total_saidas)}</td>
       <td style="font-weight:800;color:${c.saldo_atual >= 0 ? "#059669" : "#dc2626"}">${BRL(c.saldo_atual)}</td>
@@ -3202,7 +3203,7 @@ function gerarRelatorioContas(
 
   const tabelaExtrato = contaSel && extratoData ? `
     <div class="section">
-      <h2>Extrato — ${contaSel.banco}${contaSel.agencia ? ` · Ag. ${contaSel.agencia}` : ""}${contaSel.numero_conta ? ` · Cc. ${contaSel.numero_conta}` : ""}</h2>
+      <h2>Extrato — ${escHtml(contaSel.banco)}${contaSel.agencia ? ` · Ag. ${escHtml(contaSel.agencia)}` : ""}${contaSel.numero_conta ? ` · Cc. ${escHtml(contaSel.numero_conta)}` : ""}</h2>
       <div class="resumo-row">
         <div class="kpi green"><div class="kpi-label">Entradas</div><div class="kpi-val">${BRL(extratoData.total_entradas)}</div></div>
         <div class="kpi red"><div class="kpi-label">Saídas</div><div class="kpi-val">${BRL(extratoData.total_saidas)}</div></div>
@@ -3214,8 +3215,8 @@ function gerarRelatorioContas(
           ${extratoData.linhas.map(m => `
           <tr>
             <td style="white-space:nowrap">${m.data ? new Date(m.data + "T00:00:00").toLocaleDateString("pt-BR") : "—"}</td>
-            <td>${m.descricao || "—"}</td>
-            <td><span class="badge">${m.origem}</span></td>
+            <td>${escHtml(m.descricao || "—")}</td>
+            <td><span class="badge">${escHtml(m.origem)}</span></td>
             <td style="color:#059669;font-weight:${m.tipo === "entrada" ? 700 : 400}">${m.tipo === "entrada" ? BRL(m.valor) : ""}</td>
             <td style="color:#dc2626;font-weight:${m.tipo === "saida" ? 700 : 400}">${m.tipo === "saida" ? BRL(m.valor) : ""}</td>
             <td style="font-weight:600;color:${(m.saldo_apos ?? 0) >= 0 ? "#059669" : "#dc2626"}">${BRL(m.saldo_apos ?? 0)}</td>

@@ -53,7 +53,7 @@ async def test_backup_do_municipio_contem_somente_dados_dele(ambiente, armazenam
     # arquivo do município B na área dele
     tok_b = await _token(c, "gestor.b@teste.gov.br")
     r = await c.post("/api/documentos/upload?titulo=Oficio+B&tipo=Outro", headers=_h(tok_b),
-                     files={"arquivo": ("b.pdf", b"conteudo-B", "application/pdf")})
+                     files={"arquivo": ("b.pdf", b"%PDF-1.4 conteudo-B", "application/pdf")})
     assert r.status_code == 201
 
     admin = await _admin(c)

@@ -47,7 +47,7 @@ async def _testar_fonte(
 ) -> dict:
     t0 = datetime.utcnow()
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=False, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as c:
             r = await c.get(url, params=params or {}, headers=headers or {"Accept": "application/json"})
             dados_retornados = r.status_code == 200 and bool(r.content)
             return {

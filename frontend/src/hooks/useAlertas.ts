@@ -69,8 +69,9 @@ export function useAlertas() {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
     const token = localStorage.getItem("ersus_token");
-    const url = token ? `${WS_URL}?token=${token}` : WS_URL;
-    const ws = new WebSocket(url);
+    if (!token) return;
+    // O token vai no subprotocolo, e não no endereço: endereços ficam gravados em logs de servidores.
+    const ws = new WebSocket(WS_URL, ["ersus.bearer", token]);
     wsRef.current = ws;
 
     ws.onopen = () => setEstado(e => ({ ...e, conectado: true }));

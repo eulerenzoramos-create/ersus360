@@ -9,7 +9,7 @@ Stack: FastAPI (backend Railway) + React/Vite/TypeScript (frontend Vercel).
 ## URLs de produção
 - **Frontend:** https://ersus360.vercel.app
 - **Backend API:** https://ersus360-production.up.railway.app
-- **API Docs:** https://ersus360-production.up.railway.app/docs
+- **API Docs:** `/docs` só em desenvolvimento (fechada em produção)
 - **GitHub:** eulerenzoramos-create/ersus360
 
 ## Multi-tenant (um município = um ambiente isolado)
@@ -106,6 +106,9 @@ Todos os routers retornam `"fonte": "referencia"` quando os dados são simulados
 
 ## Autenticação
 JWT — 8h expiry. Header: `Authorization: Bearer <token>`. Dependency: `get_current_user` em `routers/auth.py`.
+- Sair, trocar senha, desativar ou mudar e-mail encerram sessões no servidor (`tenancy/sessoes.py`). Ação nova que mexa em
+  credencial ou acesso chama `encerrar_sessoes`. Validar token sempre por `validar_token`, nunca só `decodificar_token`.
+- Tentativas repetidas: `tenancy/tentativas.py`, contadas pela auditoria.
 
 ## Deploy
 - **push para main** → Railway (backend) e Vercel (frontend) fazem auto-deploy
@@ -119,11 +122,34 @@ JWT — 8h expiry. Header: `Authorization: Bearer <token>`. Dependency: `get_cur
 4. Adicionar import + `<Route>` + entrada na sidebar em `frontend/src/App.tsx`
 5. Commitar e fazer push
 
-## Segurança (não negociável)
-- Nunca colocar CPF, senha ou API key no código
-- Soft delete em todas as entidades críticas (auditoria)
-- RBAC: `requer_papel(["admin","gestor"])` como dependency FastAPI
-- LGPD: dados de pacientes só para papéis autorizados
+## Segurança e proteção de dados (não negociável — vale para todo módulo atual e futuro)
+Princípios: segurança e privacidade desde a concepção e por padrão, confiança zero, menor privilégio, defesa em profundidade,
+segregação de funções. Guias: LGPD/ANPD, OWASP Top 10, API Top 10 e ASVS, ISO 27001/27002/27701, NIST CSF.
+Nunca declarar certificação, conformidade integral ou risco zero. Documentos: `docs/seguranca/README.md`.
+
+**Todo módulo, rota ou integração nova precisa de:**
+1. Município da sessão em toda consulta e gravação, com teste de acesso cruzado entre dois municípios.
+2. Permissão conferida no SERVIDOR: regra em `tenancy/permissoes.py` (prefixo, quem lê, quem escreve) e linha na
+   `docs/seguranca/MATRIZ-DE-PERMISSOES.md`. Esconder o menu não é proteção.
+3. Só os dados necessários. CPF/CNS mascarados ou em resumo; nada pessoal em URL, log, mensagem de erro ou prompt de IA.
+4. Escrita relevante registrada com `registrar_auditoria`, sem gravar senha, token ou dado de saúde no detalhe.
+5. Arquivo recebido só por `tenancy.uploads.ler_arquivo`; gravação só por `tenancy.arquivos`.
+6. Conexão externa sempre com certificado conferido: `verify=False` é proibido (há teste que bloqueia).
+7. Texto digitado ou vindo de fora: `escHtml` (`frontend/src/lib/html.ts`) em HTML montado à mão, `html.escape` no backend.
+8. Conteúdo de documentos e sites enviado à IA é dado, nunca instrução; resultado da IA não altera registro sem confirmação humana.
+9. Testes com dados fictícios. Dado sem fonte aparece como "não disponível", nunca estimado.
+
+**Regras permanentes**
+- Nenhum segredo, senha, chave, CPF ou CNS no repositório. Antes do commit:
+  `python scripts/seguranca/verificar_dados_sensiveis.py --staged`.
+- Soft delete nas entidades críticas.
+- Ações em contas (gov.br, Railway, Vercel, GitHub) são do próprio usuário. Mudança relevante em produção exige aprovação prévia,
+  backup verificado e caminho de volta (`docs/seguranca/REVERSAO-E-RECUPERACAO.md`).
+- Falha encontrada: gravidade, responsável, prazo, evidência e reteste no diagnóstico restrito. Não descrever falha aberta em
+  commit, PR ou issue enquanto o repositório for público.
+- Item só é "concluído" com mecanismo implementado, código revisado, testes executados, funções existentes operando, evidência e
+  riscos restantes escritos. Separar sempre: planejado, codificado, configurado, testado e em produção.
+- Testes obrigatórios: `tests/test_seguranca_fase2.py`, além dos de isolamento.
 
 ## Documentação (docs/)
 DOC-001 a DOC-027 — ver índice em `docs/README.md` (se existir) ou listar com `ls docs/`.

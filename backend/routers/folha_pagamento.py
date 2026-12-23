@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from services.cnes_service import resumo_estabelecimentos
 from tenancy.arquivos import pasta_municipio
+from tenancy.uploads import ler_arquivo
 
 router = APIRouter(prefix="/api/folha", tags=["Folha de Pagamento"])
 logger = logging.getLogger(__name__)
@@ -551,7 +552,7 @@ async def importar_fiorele(
     if ext not in ("csv", "txt", "tsv"):
         raise HTTPException(400, f"Formato '{ext}' não suportado. Envie CSV ou TXT.")
 
-    conteudo_bytes = await arquivo.read()
+    conteudo_bytes, _, _ = await ler_arquivo(arquivo, extensoes={".csv", ".txt", ".tsv"})
     # Tenta UTF-8, depois latin-1 (Windows-1252 comum no Fiorele)
     for enc in ("utf-8-sig", "latin-1", "utf-8"):
         try:
@@ -566,9 +567,9 @@ async def importar_fiorele(
         dados = _parsear_fiorele(conteudo, competencia)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    except Exception as e:
+    except Exception:
         logger.exception("Erro ao parsear arquivo Fiorele")
-        raise HTTPException(500, f"Erro interno ao processar arquivo: {e}")
+        raise HTTPException(500, "Erro interno ao processar o arquivo.")
 
     _salvar(competencia, dados)
     logger.info(

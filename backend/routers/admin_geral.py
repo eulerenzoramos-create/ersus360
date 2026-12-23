@@ -454,6 +454,9 @@ async def atualizar_usuario(
     dados = body.model_dump(exclude_unset=True)
     if dados.get("perfil") in (Perfil.ADMINISTRADOR_GERAL, Perfil.SUPERADMIN):
         raise HTTPException(422, "Perfil global não pode ser atribuído por cadastro")
+    if dados.get("ativo") is False:
+        from tenancy.sessoes import encerrar_sessoes
+        await encerrar_sessoes(db, u.email, "usuário desativado")
     for campo, valor in dados.items():
         setattr(u, campo, valor)
     await db.commit()

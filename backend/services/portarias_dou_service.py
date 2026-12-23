@@ -18,6 +18,7 @@ Variáveis de ambiente obrigatórias:
   SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS  (apenas se EMAIL_PROVIDER=smtp)
 """
 from __future__ import annotations
+from html import escape
 import asyncio
 import hashlib
 import json
@@ -1375,6 +1376,11 @@ def gerar_informe_tecnico(p: dict, numero_seq: int, ano: int) -> str:
     resumo   = p.get("_resumo", "(sem texto disponível)")
     rel      = p.get("_relevancia", "federal")
     valores  = p.get("_valores", [])
+    impacto = _analisar_impacto(titulo, resumo)
+    # Texto externo (DOU) ou enviado pelo navegador: escapado, para nunca virar código na janela do informe
+    titulo, numero, data_pub, orgao, resumo = (escape(str(v or "")) for v in (titulo, numero, data_pub, orgao, resumo))
+    link = escape(str(link)) if str(link).startswith("https://") else "https://www.in.gov.br/leiturajornal"
+    valores = [escape(str(v)) for v in valores]
 
     REL_LABEL = {
         "apui":       "Específica para Apuí/AM — aplicação direta imediata",
@@ -1383,7 +1389,6 @@ def gerar_informe_tecnico(p: dict, numero_seq: int, ano: int) -> str:
         "sem_impacto":"Sem impacto direto identificado após análise do texto",
     }
     abrangencia_texto = REL_LABEL.get(rel, "Federal")
-    impacto = _analisar_impacto(titulo, resumo)
 
     def lista_html(items: list[str], vazio: str) -> str:
         if not items:

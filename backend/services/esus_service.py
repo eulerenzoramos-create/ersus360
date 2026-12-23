@@ -208,9 +208,9 @@ async def _gql(query: str, variables: dict, token: Optional[str] = None) -> Opti
         headers["Authorization"] = f"Bearer {token}"
     payload = {"query": query, "variables": variables}
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False, follow_redirects=True) as cli:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as cli:
             r = await cli.post(f"{BASE}/graphql", json=payload, headers=headers)
-            logger.debug("e-SUS GraphQL status=%s body_prefix=%s", r.status_code, r.text[:300])
+            logger.debug("e-SUS GraphQL status=%s", r.status_code)
             if r.status_code == 200:
                 body = r.json()
                 if "errors" not in body:
@@ -266,14 +266,14 @@ async def _autenticar() -> Optional[str]:
     ]
     for url, json_body, form_body in rest_tentativas:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False, follow_redirects=False) as cli:
+            async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as cli:
                 if form_body:
                     r = await cli.post(url, data=form_body,
                                        headers={"Accept": "application/json"})
                 else:
                     r = await cli.post(url, json=json_body,
                                        headers={"Content-Type": "application/json", "Accept": "application/json"})
-                logger.info("e-SUS REST %s → %s | %s", url, r.status_code, r.text[:300])
+                logger.info("e-SUS REST %s → %s", url, r.status_code)   # a resposta traz o token: nunca registrar
                 if r.status_code in (200, 201):
                     j = r.json()
                     tok = (j.get("access_token") or j.get("token")
@@ -308,7 +308,7 @@ async def testar_conexao(url_override: Optional[str] = None) -> dict:
         "versao": None, "instancia": None, "municipio": None, "erro": None,
     }
     try:
-        async with httpx.AsyncClient(timeout=8, verify=False) as cli:
+        async with httpx.AsyncClient(timeout=8) as cli:
             r = await cli.get(f"{target}/", follow_redirects=True)
             if r.status_code in range(200, 500):
                 resultado["conectado"] = True

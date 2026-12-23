@@ -30,7 +30,8 @@ export default function Login({ onLogin }: Props) {
       onLogin(data.user);
     } catch (e: any) {
       // 403 = usuário suspenso ou município sem acesso (mensagem vem do backend)
-      setErro(e?.response?.status === 403
+      // 429 = muitas tentativas (espera informada pelo backend)
+      setErro([403, 429].includes(e?.response?.status)
         ? (e.response.data?.detail ?? "Acesso não autorizado.")
         : "Usuário ou senha inválidos.");
     } finally {
@@ -137,7 +138,7 @@ export default function Login({ onLogin }: Props) {
 
         <div style={{ textAlign: "center", marginTop: 16, fontSize: 11, color: "#9ca3af" }}>
           Fundo Municipal de Saúde — Apuí / AM<br />
-          Sistema homologado conforme LGPD · Lei 13.709/2018
+          Acesso restrito a pessoas autorizadas · acessos registrados
         </div>
       </div>
     </div>

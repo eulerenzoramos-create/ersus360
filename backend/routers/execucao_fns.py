@@ -4,6 +4,7 @@ Empenho · Liquidação · Pagamento · Documentos · Portarias
 from __future__ import annotations
 import base64
 import logging
+from urllib.parse import quote
 from datetime import date, datetime
 from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
@@ -13,6 +14,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
+from tenancy.uploads import ler_arquivo
 from models.execucao_fns import ExecucaoFns, DocumentoExecucao
 
 logger = logging.getLogger(__name__)
@@ -276,13 +278,11 @@ async def anexar_documento(
     file: UploadFile = File(...),
 ):
     await _get_or_404(db, id)
-    content = await file.read()
-    if len(content) > 15 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Arquivo maior que 15 MB")
+    content, _, mime = await ler_arquivo(file)
     doc = DocumentoExecucao(
         execucao_id   = id,
         nome          = file.filename or "arquivo",
-        tipo_mime     = file.content_type or "application/octet-stream",
+        tipo_mime     = mime,
         tamanho_kb    = len(content) // 1024,
         conteudo_b64  = base64.b64encode(content).decode(),
     )
@@ -308,7 +308,7 @@ async def download_documento(db: DbDep, doc_id: int):
     return Response(
         content=content,
         media_type=doc.tipo_mime,
-        headers={"Content-Disposition": f'attachment; filename="{doc.nome}"'},
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(doc.nome)}"},
     )
 
 

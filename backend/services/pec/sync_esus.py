@@ -98,7 +98,7 @@ async def _gql(query: str, variables: dict, token: Optional[str] = None) -> Opti
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as cli:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as cli:
             r = await cli.post(f"{BASE}/graphql", json={"query": query, "variables": variables}, headers=headers)
             if r.status_code == 200:
                 body = r.json()

@@ -20,7 +20,8 @@ Regras (em ordem):
   8. Rotas de um módulo não contratado pelo município (tenancy/modulos.py) recebem
      403 MODULO_NAO_CONTRATADO. Sem licenciamento configurado, tudo é liberado;
      o administrador-geral nunca é bloqueado por licenciamento.
-  9. Toda ação de escrita é registrada na auditoria com o município.
+  9. O perfil do usuário precisa ter acesso à rota (tenancy/permissoes.py): 403 PERFIL_SEM_PERMISSAO.
+ 10. Toda ação de escrita é registrada na auditoria com o município.
 """
 from __future__ import annotations
 
@@ -33,10 +34,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 
 from database import get_db
-from routers.auth import AcessoNegado, UserOut, decodificar_token, ip_de, resolver_sessao
+from routers.auth import AcessoNegado, UserOut, ip_de, resolver_sessao, validar_token
 from tenancy.auditoria import registrar_auditoria
 from tenancy.contexto import MunicipioContexto, definir_municipio
 from tenancy.modulos import MODULOS, modulo_da_rota
+from tenancy.permissoes import perfil_autorizado
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,7 @@ _CHAVES_IBGE = {
 }
 
 _METODOS_ESCRITA = {"POST", "PUT", "PATCH", "DELETE"}
+SUBPROTOCOLO_WS = "ersus.bearer"
 
 
 def _protegida(path: str) -> bool:
@@ -122,6 +125,11 @@ def _token(conn: HTTPConnection) -> str | None:
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
     if conn.scope["type"] == "websocket":
+        # O navegador não envia Authorization no WebSocket: o token vai no subprotocolo, que não aparece
+        # em logs. ?token= continua aceito só durante a transição do frontend (o log é mascarado).
+        partes = [p.strip() for p in conn.headers.get("sec-websocket-protocol", "").split(",")]
+        if len(partes) == 2 and partes[0] == SUBPROTOCOLO_WS:
+            return partes[1]
         return conn.query_params.get("token")
     return None
 
@@ -141,12 +149,31 @@ def _diverge(chave: str, valor, usuario: UserOut) -> bool:
     return False
 
 
+def _aninhados(valor, nivel: int = 0) -> list[tuple[str, object]]:
+    """Identificadores internos de município (id/uuid) em qualquer nível do corpo. Os códigos IBGE só são
+    conferidos no primeiro nível: listas de referência trazem, legitimamente, outros municípios."""
+    if nivel > 8:
+        return []
+    pares: list[tuple[str, object]] = []
+    if isinstance(valor, dict):
+        for k, v in valor.items():
+            if isinstance(v, (dict, list)):
+                pares += _aninhados(v, nivel + 1)
+            elif k.lower() in _CHAVES_ID | _CHAVES_UUID:
+                pares.append((k, v))
+    elif isinstance(valor, list):
+        for v in valor:
+            pares += _aninhados(v, nivel + 1)
+    return pares
+
+
 async def _parametros_cliente(conn: HTTPConnection) -> list[tuple[str, object]]:
     pares: list[tuple[str, object]] = list(conn.query_params.multi_items())
     pares += list(conn.path_params.items())
     if conn.scope["type"] == "http" and conn.scope.get("method") in _METODOS_ESCRITA:
-        ctype = conn.headers.get("content-type", "")
-        if ctype.startswith("application/json"):
+        ctype = conn.headers.get("content-type", "").split(";")[0].strip().lower()
+        # o FastAPI também lê como JSON os tipos "application/*+json"
+        if ctype.startswith("application/") and (ctype.endswith("/json") or ctype.endswith("+json")):
             try:
                 corpo = json.loads(await conn.body() or b"null")  # type: ignore[attr-defined]
             except ValueError:
@@ -155,6 +182,7 @@ async def _parametros_cliente(conn: HTTPConnection) -> list[tuple[str, object]]:
             for item in itens:
                 if isinstance(item, dict):
                     pares += list(item.items())
+            pares += _aninhados(corpo)
     return pares
 
 
@@ -174,7 +202,7 @@ async def tenant_guard(conn: HTTPConnection, db: AsyncSession = Depends(get_db))
 
     ip = ip_de(conn)
     try:
-        payload = decodificar_token(_token(conn))
+        payload = await validar_token(_token(conn), db)
         usuario = await resolver_sessao(payload["sub"], payload.get("mid"), db)
     except AcessoNegado as exc:
         await registrar_auditoria(db, "ACESSO_NEGADO", login=payload.get("sub"), ip=ip,
@@ -223,6 +251,9 @@ async def tenant_guard(conn: HTTPConnection, db: AsyncSession = Depends(get_db))
         if modulo is not None and modulo not in usuario.modulos_licenciados:
             await negar("MODULO_NAO_CONTRATADO",
                         f"Módulo {MODULOS.get(modulo, modulo)} não contratado por este município")
+
+    if not usuario.administrador_geral and not perfil_autorizado(usuario.role, conn.scope.get("method"), path):
+        await negar("PERFIL_SEM_PERMISSAO", "Seu perfil não tem permissão para esta operação.")
 
     if conn.scope.get("method") in _METODOS_ESCRITA:
         await registrar_auditoria(db, "ESCRITA", usuario=usuario, ip=ip,

@@ -15,9 +15,11 @@ Isolamento:
     o município de origem e os autorizados expressamente (usuario_municipios).
 """
 from __future__ import annotations
+import asyncio
 import json
 import logging
 import os
+import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -128,12 +130,24 @@ def _verify(plain: str, hashed: str | None) -> bool:
     return bool(hashed) and pwd_ctx.verify(plain, hashed)
 
 
+# Conferido quando a conta não existe: sem isso, a resposta mais rápida revelava quais e-mails têm cadastro.
+_HASH_INEXISTENTE = pwd_ctx.hash(uuid.uuid4().hex)
+
+
+async def _verificar_senha(plain: str, hashed: str | None) -> bool:
+    """O bcrypt é lento de propósito: roda fora do laço principal para não parar as demais requisições."""
+    ok = await asyncio.to_thread(pwd_ctx.verify, plain, hashed or _HASH_INEXISTENTE)
+    return ok and bool(hashed)
+
+
 def _create_token(data: dict, expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
     expire = datetime.utcnow() + (
         expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-    to_encode.update({"exp": expire})
+    from tenancy.sessoes import agora_ms
+    # emi (emissão em ms) permite derrubar as sessões abertas; jti torna cada token único
+    to_encode.update({"exp": expire, "emi": agora_ms(), "jti": uuid.uuid4().hex})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -144,9 +158,14 @@ def emitir_token(usuario: UserOut) -> str:
 def ip_de(conn: HTTPConnection | None) -> str | None:
     if conn is None:
         return None
+    # X-Real-IP é preenchido pela borda da Railway. No X-Forwarded-For só o último valor vem do proxy;
+    # os primeiros são escritos por quem chama e serviriam para forjar a origem na auditoria.
+    real = (conn.headers.get("x-real-ip") or "").strip()
+    if real:
+        return real
     fwd = conn.headers.get("x-forwarded-for")
     if fwd:
-        return fwd.split(",")[0].strip()
+        return fwd.split(",")[-1].strip()
     return conn.client.host if conn.client else None
 
 
@@ -295,6 +314,16 @@ def decodificar_token(token: str | None) -> dict:
     return payload
 
 
+async def validar_token(token: str | None, db: AsyncSession) -> dict:
+    """Assinatura e validade do token + sessão não encerrada (sair, troca de senha)."""
+    from tenancy.sessoes import sessao_revogada
+    payload = decodificar_token(token)
+    if await sessao_revogada(db, token, payload):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão encerrada. Entre novamente.",
+                            headers={"WWW-Authenticate": "Bearer"})
+    return payload
+
+
 async def get_current_user(
     conn: HTTPConnection,
     token: Annotated[str | None, Depends(oauth2)],
@@ -304,7 +333,7 @@ async def get_current_user(
     ja = getattr(conn.state, "usuario", None)
     if ja is not None:
         return ja
-    payload = decodificar_token(token)
+    payload = await validar_token(token, db)
     return await resolver_sessao(payload["sub"], payload.get("mid"), db)
 
 
@@ -334,17 +363,31 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     from tenancy.auditoria import registrar_auditoria
+    from tenancy import tentativas
 
     ip = ip_de(request)
     user = await _carregar_usuario(form.username, db)
-    if not user or not _verify(form.password, user.get("hashed_password")):
-        await registrar_auditoria(db, "LOGIN_FALHA", login=form.username[:200], ip=ip,
-                                  municipio_id=user.get("municipio_id") if user else None)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Usuário ou senha incorretos",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    chave = user["username"] if user else tentativas.chave_login(form.username)
+    mid = user.get("municipio_id") if user else None
+    async with tentativas.trava(chave):
+        espera = await tentativas.segundos_bloqueio(db, chave, ip)
+        if espera:
+            if not await tentativas.bloqueio_ja_registrado(db, chave, ip):
+                await registrar_auditoria(db, "LOGIN_BLOQUEADO", login=chave, ip=ip, municipio_id=mid,
+                                          detalhe=f"tentativas repetidas; espera de {espera} s")
+            minutos = max(1, -(-espera // 60))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Muitas tentativas de acesso. Aguarde {minutos} minuto(s) e tente de novo.",
+                headers={"Retry-After": str(espera)},
+            )
+        if not await _verificar_senha(form.password, user.get("hashed_password") if user else None):
+            await registrar_auditoria(db, "LOGIN_FALHA", login=chave, ip=ip, municipio_id=mid)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Usuário ou senha incorretos",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     try:
         sessao = await resolver_sessao(user["username"], None, db)
@@ -375,7 +418,17 @@ async def me(current_user: CurrentUser):
 
 
 @router.post("/logout")
-async def logout():
+async def logout(request: Request, token: Annotated[str | None, Depends(oauth2)], db: AsyncSession = Depends(get_db)):
+    """Encerra a sessão no servidor: o token deixa de valer mesmo que tenha sido copiado."""
+    from tenancy.auditoria import registrar_auditoria
+    from tenancy.sessoes import revogar_token
+    try:
+        payload = await validar_token(token, db)
+    except HTTPException:
+        payload = None   # sem sessão válida não há o que encerrar
+    if payload:
+        await revogar_token(db, token, payload)
+        await registrar_auditoria(db, "LOGOUT", login=payload["sub"], municipio_id=payload.get("mid"), ip=ip_de(request))
     return {"message": "Logout realizado com sucesso"}
 
 
@@ -391,23 +444,28 @@ async def alterar_minha_senha(body: MinhaSenhaIn, request: Request, current_user
     configurado por variável de ambiente) não têm senha no banco: a troca é feita no servidor."""
     from models.usuario import Usuario
     from tenancy.auditoria import registrar_auditoria
+    from tenancy.sessoes import encerrar_sessoes
+    from tenancy.tentativas import senha_atual_bloqueada
     if not current_user.usuario_id:
         raise HTTPException(409, "Esta é uma conta de sistema: a senha é definida no servidor (variável de ambiente), "
                                  "não por esta tela.")
     u = await db.get(Usuario, current_user.usuario_id)
     if u is None or not u.ativo:
         raise HTTPException(404, "Usuário não encontrado.")
-    if not _verify(body.senha_atual, u.senha_hash):
+    if await senha_atual_bloqueada(db, current_user.username):
+        raise HTTPException(429, "Muitas tentativas com a senha atual incorreta. Aguarde 15 minutos.")
+    if not await _verificar_senha(body.senha_atual, u.senha_hash):
         await registrar_auditoria(db, "USUARIO_SENHA_PROPRIA_FALHA", usuario=current_user, ip=ip_de(request),
                                   tabela="usuarios", registro_id=u.id)
         raise HTTPException(400, "Senha atual incorreta.")
     if body.senha_nova == body.senha_atual:
         raise HTTPException(422, "A nova senha precisa ser diferente da atual.")
     u.senha_hash = pwd_ctx.hash(body.senha_nova)
+    await encerrar_sessoes(db, u.email, "troca de senha")   # derruba os outros acessos abertos
     await db.commit()
     await registrar_auditoria(db, "USUARIO_SENHA_PROPRIA", usuario=current_user, ip=ip_de(request),
                               tabela="usuarios", registro_id=u.id)
-    return {"ok": True}
+    return {"ok": True, "access_token": emitir_token(current_user)}   # mantém só esta sessão
 
 
 @router.get("/permissoes/{perfil}")

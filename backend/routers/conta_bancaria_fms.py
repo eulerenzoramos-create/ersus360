@@ -330,7 +330,9 @@ class ImportConfirm(BaseModel):
 async def importar_extrato_preview(id: int, file: UploadFile = File(...)):
     """Recebe arquivo OFX ou CSV e retorna preview das transações (sem gravar)."""
     await _get_or_404.__wrapped__ if hasattr(_get_or_404, "__wrapped__") else None
-    raw = await file.read()
+    raw = await file.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Arquivo maior que 5 MB.")
     try:
         content = raw.decode("latin-1")
     except Exception:

@@ -203,7 +203,7 @@ async def _job_cvat_equipes() -> None:
         mes = _d.today().month
         quad = f"2026Q{(mes - 1) // 4 + 1}"
 
-        async with httpx.AsyncClient(timeout=20, verify=False) as c:
+        async with httpx.AsyncClient(timeout=20) as c:
             r = await c.post(url,
                              json={"coMunicipioIbge": ["130014"], "nuQuadrimestre": [quad]},
                              headers=hdrs)

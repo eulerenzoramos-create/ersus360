@@ -183,7 +183,7 @@ async def _get_token() -> str:
     # Tenta refresh_token
     if rt:
         try:
-            async with httpx.AsyncClient(timeout=15, verify=False) as c:
+            async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.post(
                     "https://apiautenticacao-aps.saude.gov.br/auth/refresh-token",
                     headers={"Authorization": f"Bearer {rt}", "Accept": "application/json"},
@@ -201,7 +201,7 @@ async def _get_token() -> str:
 
     # Login direto SIAPS
     try:
-        async with httpx.AsyncClient(timeout=15, verify=False, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
             r = await c.post(
                 "https://siaps.saude.gov.br/api/auth/login",
                 json={"cpf": cpf, "senha": senha},
@@ -217,7 +217,7 @@ async def _get_token() -> str:
     # OAuth2 gov.br
     for client_id in ("siaps", "egestor-aps"):
         try:
-            async with httpx.AsyncClient(timeout=15, verify=False) as c:
+            async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.post(
                     "https://sso.acesso.gov.br/oauth2/token",
                     data={"grant_type": "password", "username": cpf, "password": senha,
@@ -242,7 +242,7 @@ async def _siaps_get(url: str, params: dict, token: str) -> Any | None:
     if token:
         hdrs["Authorization"] = f"Bearer {token}"
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as c:
             r = await c.get(url, params=params, headers=hdrs)
             if r.status_code == 200:
                 return r.json()
@@ -538,7 +538,7 @@ _QUAD_DE_COMP: dict[str, str] = {
 async def _verificar_publico(quad: str) -> bool:
     """Verifica via API pública SIAPS se há dados para o quadrimestre (sem credenciais)."""
     try:
-        async with httpx.AsyncClient(timeout=12, verify=False) as c:
+        async with httpx.AsyncClient(timeout=12) as c:
             r = await c.post(
                 f"{APISIAPS}/api/public/componente/indicador-quadrimestre/filtro",
                 json={"coMunicipioIbge": [IBGE_CURTO], "nuQuadrimestre": [quad]},

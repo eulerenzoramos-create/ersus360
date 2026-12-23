@@ -93,7 +93,7 @@ export default function TrilhaAuditoria() {
               </span>
             </div>
             <div style={{ fontSize: 12, color: "#bfdbfe" }}>
-              Log completo de todas as ações do sistema · Conforme LGPD · {resumo.total?.toLocaleString("pt-BR")} eventos registrados
+              Ações registradas pelo sistema · {resumo.total?.toLocaleString("pt-BR")} eventos registrados
             </div>
           </div>
           <button style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,.15)", color: "#fff", border: "1px solid rgba(255,255,255,.3)", borderRadius: 8, padding: "8px 16px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>

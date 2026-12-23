@@ -44,11 +44,11 @@ def _ts() -> str:
     return datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-async def _sonda(url: str, headers: dict | None = None, verify: bool = True) -> dict:
+async def _sonda(url: str, headers: dict | None = None) -> dict:
     """Uma requisição GET de verdade: alcançável?, status HTTP e tempo em ms."""
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_SONDA, verify=verify, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SONDA, follow_redirects=True) as c:
             r = await c.get(url, headers=headers)
         return {"alcancavel": r.status_code < 500, "http": r.status_code, "ms": round((time.perf_counter() - t0) * 1000),
                 "erro": None if r.status_code < 400 else f"HTTP {r.status_code}"}
@@ -151,7 +151,7 @@ async def status(current: SessaoMunicipal, db: AsyncSession = Depends(get_db)):
                                                            EquipeSiaps.ativa.is_(True)))).scalars())
     ultima = max((e.atualizado_em for e in eqs), default=None)
     s_siaps, s_egestor, s_cnes = await asyncio.gather(
-        _sonda(URL_SIAPS), _sonda(URL_EGESTOR, HEADERS_EGESTOR), _sonda(URL_CNES, verify=False))   # CNES: certificado do DATASUS costuma falhar
+        _sonda(URL_SIAPS), _sonda(URL_EGESTOR, HEADERS_EGESTOR), _sonda(URL_CNES))
 
     siaps = _status_siaps(s_siaps, len(eqs), ultima)
     egestor = _status_egestor(s_egestor, eqs, ultima)

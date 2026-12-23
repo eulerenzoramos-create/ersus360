@@ -250,7 +250,7 @@ async def test_8_documentos_isolados(ambiente):
 
     tok_a = await _token(c, "gestor.apui@teste.gov.br")
     r = await c.post("/api/documentos/upload?titulo=Oficio&tipo=Of%C3%ADcio", headers=_h(tok_a),
-                     files={"arquivo": ("oficio.pdf", b"conteudo", "application/pdf")})
+                     files={"arquivo": ("oficio.pdf", b"%PDF-1.4 conteudo", "application/pdf")})
     assert r.status_code == 201, r.text
     novo = r.json()
     # arquivo gravado na área lógica do município

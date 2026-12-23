@@ -70,3 +70,6 @@ pec_sync_agent/sync_backup_*.json
 # junto com o build novo — inclusive com dados pessoais já removidos do código-fonte; 21/10/2026)
 /backend/frontend_dist/
 /backend/static/
+
+# Diagnóstico e plano de segurança: não publicar enquanto o repositório for público
+docs/seguranca/restrito/

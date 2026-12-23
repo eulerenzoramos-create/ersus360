@@ -140,16 +140,25 @@ if settings.SECRET_KEY == "dev-secret-key-change-in-production" and not (
 
 from fastapi import Depends
 from tenancy.guard import tenant_guard
+from tenancy.http_seguro import ProtecaoHTTP, proteger_logs
+
+_DOCS_ABERTAS = settings.DEBUG or settings.DATABASE_URL.startswith("sqlite")
+proteger_logs()
 
 app = FastAPI(
     title="ERSUS 360 API",
     description="Gestão Inteligente do SUS — multi-município",
     version="1.0.0",
     lifespan=lifespan,
+    # Documentação interativa fechada em produção: listava as rotas e parâmetros para qualquer visitante
+    docs_url="/docs" if _DOCS_ABERTAS else None,
+    redoc_url="/redoc" if _DOCS_ABERTAS else None,
+    openapi_url="/openapi.json" if _DOCS_ABERTAS else None,
     # Autenticação + isolamento por município em TODAS as rotas /api e /ws
     dependencies=[Depends(tenant_guard)],
 )
 
+app.add_middleware(ProtecaoHTTP)   # por dentro do CORS, que fica como a camada mais externa
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_list,
@@ -910,7 +919,6 @@ else:
             "app": settings.APP_NAME,
             "municipio": f"{settings.MUNICIPIO_NOME}/{settings.MUNICIPIO_UF}",
             "status": "online",
-            "docs": "/docs",
         }
 
 

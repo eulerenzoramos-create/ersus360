@@ -51,7 +51,7 @@ async def _buscar_equipes_ubs(co_unidade: str) -> list[dict]:
     """Busca equipes de uma UBS diretamente da API pública do CNES."""
     url = f"{CNES_BASE}/services/estabelecimentos-equipes/{co_unidade}"
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             r = await client.get(url, headers={"Accept": "application/json"})
             if r.status_code == 200:
                 return r.json() if isinstance(r.json(), list) else []
@@ -181,7 +181,7 @@ async def buscar_status() -> dict:
                 "nota": "Monitoramento CNES ainda não configurado para este município."}
     url = f"{CNES_BASE}/services/estabelecimentos/1300142013312"
     try:
-        async with httpx.AsyncClient(timeout=10, verify=False) as client:
+        async with httpx.AsyncClient(timeout=10) as client:
             r = await client.get(url)
             conectado = r.status_code == 200
     except Exception:

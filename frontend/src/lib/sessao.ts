@@ -62,6 +62,20 @@ export function atualizarModulosLicenciados(modulos: string[] | null): SessaoUsu
   return novo;
 }
 
+/** Token novo da mesma sessão (depois de trocar a senha, os anteriores deixam de valer). */
+export function atualizarToken(token: string) {
+  localStorage.setItem(K_TOKEN, token);
+}
+
+/** Sair: encerra a sessão também no servidor. Sem conexão, o acesso é apagado do aparelho do mesmo jeito. */
+export function encerrarNoServidor() {
+  const token = lerToken();
+  if (!token) return;
+  fetch(`${API_BASE}/api/auth/logout`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true,
+  }).catch(() => {});
+}
+
 export function lerToken(): string | null {
   return localStorage.getItem(K_TOKEN);
 }

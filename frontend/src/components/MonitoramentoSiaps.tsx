@@ -2,6 +2,7 @@
 // Fonte: relatório público do e-Gestor "Equipes e serviços com ausência de envio de informação".
 // A fonte só informa AUSÊNCIA e há quantas competências ela dura: o que ela não informa aparece como
 // "Informação não disponibilizada pela fonte" e nunca é estimado. Cores = alerta gerencial interno.
+import { escHtml } from "../lib/html";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -76,7 +77,6 @@ function SemDado({ msg }: { msg?: string }) {
 // ── impressão / PDF ──────────────────────────────────────────────────────────
 // Abre um documento limpo só com o relatório (sem menu, botões e filtros do sistema), com cabeçalho,
 // cores preservadas e quebra de página. O estilo da tela é todo inline, então vai junto no clone.
-const escHtml = (t: string) => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 
 function imprimirPainel(raiz: HTMLElement | null, titulo: string, subtitulo: string, paisagem: boolean) {
   if (!raiz) return;

@@ -13,10 +13,11 @@ from typing import Optional
 from datetime import datetime
 
 from database import get_db
-from models.usuario import Usuario, Perfil
+from models.usuario import Perfil, Usuario, UsuarioMunicipio
 from routers.auth import UserOut, PERFIS_ADMIN_MUNICIPAL
 from tenancy.auditoria import registrar_auditoria
 from tenancy.escopo import SessaoMunicipal, garantir_do_municipio
+from tenancy.sessoes import encerrar_sessoes
 
 router = APIRouter(prefix="/api/usuarios", tags=["Usuários"])
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -70,6 +71,20 @@ def _somente_admin(current: UserOut):
 def _sem_perfil_global(perfil: Optional[Perfil]):
     if perfil in _PERFIS_GLOBAIS:
         raise HTTPException(422, "Perfil global só pode ser definido pelo administrador-geral")
+
+
+async def _pode_administrar(db: AsyncSession, current: UserOut, u: Usuario, credencial: bool = False) -> None:
+    """Perfil global é só do administrador-geral. Senha e e-mail de quem também acessa outro município idem:
+    trocar a credencial daria ao administrador de um município a entrada no outro."""
+    if current.administrador_geral:
+        return
+    if u.perfil in _PERFIS_GLOBAIS:
+        raise HTTPException(403, "Só o administrador-geral altera um usuário de perfil global")
+    if credencial and (await db.execute(select(UsuarioMunicipio.id).where(
+            UsuarioMunicipio.usuario_id == u.id, UsuarioMunicipio.ativo.is_(True),
+            UsuarioMunicipio.municipio_id != current.municipio_id).limit(1))).first():
+        raise HTTPException(403, "Esta pessoa também acessa outro município: só o administrador-geral troca "
+                                 "a senha ou o e-mail dela.")
 
 
 async def _usuario_do_municipio(db: AsyncSession, current: UserOut, usuario_id: int) -> Usuario:
@@ -145,6 +160,14 @@ async def atualizar_usuario(
     _sem_perfil_global(dados.perfil)
     u = await _usuario_do_municipio(db, current, usuario_id)
     alteracoes = dados.model_dump(exclude_none=True)
+    if "email" in alteracoes:
+        alteracoes["email"] = alteracoes["email"].strip().lower()
+    novo_email = alteracoes.get("email", u.email) != u.email
+    await _pode_administrar(db, current, u, credencial=novo_email)
+    if novo_email and (await db.execute(select(Usuario.id).where(Usuario.email == alteracoes["email"]))).first():
+        raise HTTPException(400, "E-mail já cadastrado")
+    if novo_email or alteracoes.get("ativo") is False:
+        await encerrar_sessoes(db, u.email, "cadastro alterado")
     for campo, valor in alteracoes.items():
         setattr(u, campo, valor)
     await db.commit()
@@ -163,9 +186,9 @@ async def alterar_senha(
 ):
     _somente_admin(current)
     u = await _usuario_do_municipio(db, current, usuario_id)
-    if u.perfil in _PERFIS_GLOBAIS and not current.administrador_geral:
-        raise HTTPException(403, "Só o administrador-geral redefine a senha de um perfil global")
+    await _pode_administrar(db, current, u, credencial=True)
     u.senha_hash = pwd_ctx.hash(dados.senha_nova)
+    await encerrar_sessoes(db, u.email, "senha redefinida")
     await db.commit()
     await registrar_auditoria(db, "USUARIO_SENHA", usuario=current, tabela="usuarios", registro_id=u.id)
     return {"ok": True}
@@ -179,7 +202,9 @@ async def desativar_usuario(
 ):
     _somente_admin(current)
     u = await _usuario_do_municipio(db, current, usuario_id)
+    await _pode_administrar(db, current, u)
     u.ativo = False
+    await encerrar_sessoes(db, u.email, "usuário desativado")
     await db.commit()
     await registrar_auditoria(db, "USUARIO_DESATIVADO", usuario=current, tabela="usuarios", registro_id=u.id)
     return {"ok": True, "mensagem": "Usuário desativado (não excluído para preservar auditoria)"}

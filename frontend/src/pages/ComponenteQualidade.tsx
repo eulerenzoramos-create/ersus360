@@ -1467,7 +1467,7 @@ export default function ComponenteQualidade({ competencia }: { competencia?: str
       }}>
         <Info size={12}/>
         Apuí/AM · IBGE 1300144 · Portaria GM/MS 3.493/2024 + NT DEAPS/SAPS/MS 6/2025 ·
-        Resultados exibidos após importação de arquivo oficial do SIAPS ou sincronização do e-SUS PEC · Conforme LGPD
+        Resultados exibidos após importação de arquivo oficial do SIAPS ou sincronização do e-SUS PEC
       </div>
     </div>
   );

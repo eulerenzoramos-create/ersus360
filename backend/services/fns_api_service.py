@@ -45,7 +45,7 @@ async def _autenticar() -> Optional[str]:
     cpf = credencial("FNS", "CPF").replace(".", "").replace("-", "").strip()
 
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             r = await client.post(
                 f"{BASE}/api/auth/login",
                 json={"cpf": cpf, "senha": credencial("FNS", "SENHA")},
@@ -54,7 +54,7 @@ async def _autenticar() -> Optional[str]:
             if r.status_code in (200, 201):
                 data = r.json()
                 _guardar(data.get("access_token") or data.get("token") or data.get("jwt"), 8)
-                logger.info("FNS API: autenticado (CPF %s***)", cpf[:3])
+                logger.info("FNS API: autenticado")
                 return _token_em_cache()
 
             r2 = await client.post(
@@ -97,7 +97,7 @@ async def buscar_repasses(ano: int, mes: int) -> list[dict]:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.get(url, headers=_headers(token))
                 if r.status_code == 200:
                     data = r.json()
@@ -123,7 +123,7 @@ async def buscar_convenios() -> list[dict]:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.get(url, headers=_headers(token))
                 if r.status_code == 200:
                     data = r.json()
@@ -144,7 +144,7 @@ async def buscar_indicadores_previne() -> list[dict]:
 
     try:
         url = f"{BASE}/api/previne/indicadores?ibge={ibge7()}"
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             r = await client.get(url, headers=_headers(token))
             if r.status_code == 200:
                 return r.json() if isinstance(r.json(), list) else r.json().get("data", [])

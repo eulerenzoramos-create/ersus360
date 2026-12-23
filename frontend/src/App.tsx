@@ -6,7 +6,7 @@ import PageNavBar from "./components/PageNavBar";
 import ModuloSubabas from "./components/ModuloSubabas";
 import { ListaMunicipios } from "./components/SeletorMunicipio";
 import AdminGeral from "./pages/AdminGeral";
-import { atualizarModulosLicenciados, lerSessao, lerToken, limparSessao, sairDoSuporte, SessaoUsuario, API_BASE } from "./lib/sessao";
+import { atualizarModulosLicenciados, encerrarNoServidor, lerSessao, lerToken, limparSessao, sairDoSuporte, SessaoUsuario, API_BASE } from "./lib/sessao";
 import { moduloDaPagina, moduloLiberado } from "./lib/navItems";
 import { IBGE_TREINAMENTO, paginaDisponivel } from "./lib/municipio";
 
@@ -1259,13 +1259,14 @@ export default function App() {
   }, [municipioSessao]);
 
   const handleLogout = () => {
+    encerrarNoServidor();
     limparSessao();
     qc.clear();
     setSessao(null);
   };
 
   if (!sessao) {
-    return <AppErrorBoundary><QueryClientProvider client={qc}><Login onLogin={handleLogin}/></QueryClientProvider></AppErrorBoundary>;
+    return <AppErrorBoundary><QueryClientProvider client={qc}><Suspense fallback={null}><Login onLogin={handleLogin}/></Suspense></QueryClientProvider></AppErrorBoundary>;
   }
 
   // Administrador-geral fora de um município: painel da administração geral

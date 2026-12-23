@@ -20,6 +20,7 @@ from models.documento import Documento
 from routers.auth import UserOut
 from tenancy.auditoria import registrar_auditoria
 from tenancy.arquivos import pasta_municipio
+from tenancy.uploads import ler_arquivo
 from tenancy.escopo import SessaoMunicipal, garantir_do_municipio
 
 router = APIRouter(prefix="/api/documentos", tags=["Documentos"])
@@ -108,12 +109,11 @@ async def upload_documento(
         from models.convenio import Convenio
         await garantir_do_municipio(db, current, await db.get(Convenio, convenio_id), "convenios", convenio_id)
 
-    ext = re.sub(r"[^A-Za-z0-9.]", "", os.path.splitext(arquivo.filename or "arquivo")[1])[:10]
+    conteudo, ext, mime = await ler_arquivo(arquivo)
     pasta = _pasta_municipio(current, tipo)
     os.makedirs(pasta, exist_ok=True)
     caminho = os.path.join(pasta, f"{uuid.uuid4()}{ext}")
 
-    conteudo = await arquivo.read()
     with open(caminho, "wb") as f:
         f.write(conteudo)
 
@@ -124,7 +124,7 @@ async def upload_documento(
         tipo=tipo,
         arquivo=caminho,
         tamanho_kb=len(conteudo) // 1024,
-        mime_type=arquivo.content_type,
+        mime_type=mime,
         descricao=descricao,
         uploader_id=current.usuario_id,
     )
@@ -158,6 +158,9 @@ async def remover_documento(
     db: AsyncSession = Depends(get_db),
 ):
     doc = await _documento(db, current, doc_id)
+    proprio = doc.uploader_id is not None and doc.uploader_id == current.usuario_id
+    if not (current.administrador_geral or current.role in {"admin", "gestor"} or proprio):
+        raise HTTPException(403, "Só quem enviou o documento, o gestor ou o administrador pode excluí-lo.")
     doc.excluido_em = datetime.utcnow()
     await db.commit()
     await registrar_auditoria(db, "DOCUMENTO_EXCLUIDO", usuario=current, tabela="documentos", registro_id=doc.id,

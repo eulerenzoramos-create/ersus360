@@ -9,6 +9,8 @@ import type { LucideIcon } from "lucide-react";
 export const ROLES_FIN  = ["administrador_geral","superadmin","admin","gestor","financeiro","contabilidade","prefeito"];
 export const ROLES_RH   = ["administrador_geral","superadmin","admin","gestor"];
 export const ROLES_USR  = ["administrador_geral","superadmin","admin"];
+// Dado nominal de cidadão ou de visita — igual a _NOMINAL em backend/tenancy/permissoes.py
+export const ROLES_NOMINAL = ["administrador_geral","superadmin","admin","gestor","coordenador","enfermeiro","medico","tecnico_aps","acs","auditoria"];
 export const ROLES_AUD  = ["administrador_geral","superadmin","admin","gestor","auditoria"];
 
 export interface NavItem {
@@ -126,22 +128,22 @@ export const NAV_ITEMS: NavItem[] = [
     keywords:["acs","agente comunitário","saúde","painel","monitoramento","visita","esus pec","microárea"] },
 
   { id:"acs-cadastros",       category:"Gestão", subcategory:"Atenção Primária e ACS", order:302, iconName:"Users",
-    title:"Cadastros do Cidadão", route:"/acs/cadastros-cid",
+    title:"Cadastros do Cidadão", route:"/acs/cadastros-cid", roles:ROLES_NOMINAL,
     description:"Fichas de cadastro individual dos cidadãos cadastrados pelos ACS",
     keywords:["acs","cadastro","cidadão","individual","ficha","esus","cns","cpf"] },
 
   { id:"acs-visitas",         parent:"acs-painel", tabOrder:3, category:"Gestão", subcategory:"Atenção Primária e ACS", order:303, iconName:"MapPin",
-    title:"Visitas Domiciliares", route:"/acs/visitas-cidadao",
+    title:"Visitas Domiciliares", route:"/acs/visitas-cidadao", roles:ROLES_NOMINAL,
     description:"Registro e acompanhamento de visitas domiciliares dos ACS",
     keywords:["acs","visita","domiciliar","domicílio","registro","esus","agente"] },
 
   { id:"acs-mapa",            parent:"acs-painel", tabOrder:1, category:"Gestão", subcategory:"Atenção Primária e ACS", order:304, iconName:"Map",
-    title:"Mapa de Visitas ACS", route:"/acs/mapa-visitas",
+    title:"Mapa de Visitas ACS", route:"/acs/mapa-visitas", roles:ROLES_NOMINAL,
     description:"Mapa georreferenciado de visitas domiciliares dos ACS",
     keywords:["acs","mapa","visita","georreferenciado","microárea","território"] },
 
   { id:"acs-registrar",       parent:"acs-painel", tabOrder:2, category:"Gestão", subcategory:"Atenção Primária e ACS", order:305, iconName:"ClipboardCheck",
-    title:"Registrar Visita ACS", route:"/acs/registrar-visita",
+    title:"Registrar Visita ACS", route:"/acs/registrar-visita", roles:ROLES_NOMINAL,
     description:"Formulário de registro de visita domiciliar pelo ACS",
     keywords:["acs","registrar","visita","formulário","domiciliar","novo registro"] },
 

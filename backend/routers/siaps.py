@@ -781,7 +781,7 @@ async def probe_egestor_urls(_: UserOut = Depends(get_current_user)):
     ]
     results = []
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0"}
-    async with httpx.AsyncClient(timeout=10, verify=False, follow_redirects=True) as c:
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True) as c:
         for url in urls:
             try:
                 r = await c.get(url, headers=headers)

@@ -1,4 +1,5 @@
 // src/pages/FolhaPagamento.tsx — Folha de Pagamento SMS Apuí/AM — v4 completo
+import { escHtml } from "../lib/html";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGetRaw, api } from "../lib/api";
@@ -297,10 +298,10 @@ function imprimirFolha(folha: any, competencia: string, compLabel: string) {
   const rows = folha.verbas.map((v: any, i: number) => `
     <tr style="background:${i%2===0?"#fff":"#f7fafc"}">
       <td>${i+1}</td><td style="font-family:monospace;color:#1a6baa">${v.matricula}</td>
-      <td style="font-weight:600">${v.nome}</td>
-      <td>${v.cargo}</td>
-      <td>${v.lotacao||v.setor||"—"}</td>
-      <td>${LABEL_VINCULO[v.vinculo]||v.vinculo}</td>
+      <td style="font-weight:600">${escHtml(v.nome)}</td>
+      <td>${escHtml(v.cargo)}</td>
+      <td>${escHtml(v.lotacao||v.setor||"—")}</td>
+      <td>${escHtml(LABEL_VINCULO[v.vinculo]||v.vinculo)}</td>
       <td style="text-align:center"><span style="background:${(COR_STATUS[v.status||"ativo"]||"#059669")}18;color:${COR_STATUS[v.status||"ativo"]||"#059669"};padding:1px 6px;border-radius:3px;font-size:8pt;font-weight:700">${LABEL_STATUS[v.status||"ativo"]||"Ativo"}</span></td>
       <td style="text-align:right">${BRL2(v.bruto)}</td>
       <td style="text-align:right;color:#b07a00">(${BRL2(v.desc_inss)})</td>

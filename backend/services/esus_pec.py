@@ -32,7 +32,7 @@ async def _obter_token() -> str | None:
         return None
 
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as c:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             r = await c.post(
                 f"{ESUS_URL}/oauth/token",
                 auth=(ESUS_CLIENT, ESUS_SECRET),
@@ -58,7 +58,7 @@ async def _get(path: str, params: dict | None = None) -> dict | list | None:
     if not token:
         return None
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as c:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             r = await c.get(
                 f"{ESUS_URL}/api{path}",
                 headers={"Authorization": f"Bearer {token}"},
@@ -74,7 +74,7 @@ async def _get(path: str, params: dict | None = None) -> dict | list | None:
 async def status_pec() -> dict:
     """Testa conectividade com o PEC."""
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(3.0), verify=False) as c:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(3.0)) as c:
             r = await c.get(f"{ESUS_URL}/api/info")
             if r.status_code < 500:
                 token = await _obter_token()

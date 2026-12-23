@@ -21,7 +21,9 @@ class ConnectionManager:
         self._active: Set[WebSocket] = set()
 
     async def connect(self, ws: WebSocket) -> None:
-        await ws.accept()
+        # confirma o subprotocolo que trouxe o token (tenancy.guard); o token nunca é devolvido
+        pedido = [p.strip() for p in ws.headers.get("sec-websocket-protocol", "").split(",")]
+        await ws.accept(subprotocol="ersus.bearer" if pedido[0] == "ersus.bearer" else None)
         self._active.add(ws)
         logger.info("[WS] Cliente conectado — total: %d", len(self._active))
 

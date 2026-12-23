@@ -1,4 +1,5 @@
 // src/pages/AnaliseMunicipio.tsx
+import { escHtml } from "../lib/html";
 import { useState } from "react";
 import {
   Plus, Trash2, RefreshCw, CheckCircle, ChevronDown, ChevronUp,
@@ -514,7 +515,7 @@ export default function AnaliseMunicipio() {
       const cl = classificar(r.total);
       const gap = r.gaps[0];
       return `<tr>
-        <td>${r.eq.nome || "(sem nome)"}</td><td>${r.eq.tipo}</td>
+        <td>${escHtml(r.eq.nome || "(sem nome)")}</td><td>${escHtml(r.eq.tipo)}</td>
         <td style="font-weight:800;color:${cl.cor}">${r.total}</td>
         <td style="color:${cl.cor};font-weight:700">${cl.label}</td>
         <td>${r.total >= 75 ? "✅" : "+" + (75 - r.total).toFixed(1) + " pts"}</td>
@@ -523,7 +524,7 @@ export default function AnaliseMunicipio() {
       </tr>`;
     }).join("");
     w.document.write(`<!doctype html><html><head><meta charset="utf-8">
-    <title>Análise Brasil 360 — ${municipio.nome}/${municipio.uf} · ${quadrimestre}</title>
+    <title>Análise Brasil 360 — ${escHtml(municipio.nome)}/${escHtml(municipio.uf)} · ${quadrimestre}</title>
     <style>
       body{font-family:Arial,sans-serif;padding:20px;color:#111}
       h1{font-size:16px;margin-bottom:4px}h2{font-size:13px;color:#555;margin-bottom:16px;font-weight:normal}
@@ -534,7 +535,7 @@ export default function AnaliseMunicipio() {
       @media print{body{padding:0}}
     </style></head><body>
     <h1>Análise Brasil 360 — Componente Qualidade · Portaria GM/MS 3.493/2024</h1>
-    <h2>${municipio.nome}/${municipio.uf} · IBGE: ${municipio.codigo || "—"} · Quadrimestre: ${quadrimestre}</h2>
+    <h2>${escHtml(municipio.nome)}/${escHtml(municipio.uf)} · IBGE: ${escHtml(municipio.codigo || "—")} · Quadrimestre: ${quadrimestre}</h2>
     <div style="margin-bottom:16px">
       <span class="kpi"><b>${mediaGeral}</b>Média Geral</span>
       <span class="kpi"><b style="color:#16a34a">${resultados.filter(r => r.total >= 75).length}</b>ÓTIMO ≥75</span>

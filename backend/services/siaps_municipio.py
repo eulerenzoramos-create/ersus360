@@ -94,7 +94,7 @@ async def autenticar(ibge: str) -> bool:
     if cached.get("token") and cached.get("expira", 0) > time.time():
         return True
 
-    async with httpx.AsyncClient(timeout=_TIMEOUT, verify=False, follow_redirects=True) as c:
+    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as c:
         # Estratégia 1: SIAPS /api/auth/login
         try:
             r = await c.post(
@@ -159,7 +159,7 @@ def _proveniencia(
 async def _get(ibge: str, url: str, params: dict | None = None) -> Any | None:
     hdrs = _auth_headers(ibge)
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT, verify=False, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as c:
             r = await c.get(url, params=params or {}, headers=hdrs)
             if r.status_code == 401:
                 _auth.pop(ibge, None)

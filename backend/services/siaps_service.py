@@ -49,7 +49,7 @@ async def _autenticar() -> Optional[str]:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.post(url, json={"cpf": cpf, "senha": credencial("SIAPS", "SENHA")})
                 if r.status_code in (200, 201):
                     data = r.json()
@@ -64,7 +64,7 @@ async def _autenticar() -> Optional[str]:
     # Tenta com refresh token se disponível
     if credencial("SIAPS", "REFRESH_TOKEN"):
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.post(
                     f"{settings.SIAPS_API_BASE}/api/auth/refresh",
                     json={"refresh_token": credencial("SIAPS", "REFRESH_TOKEN")},
@@ -96,7 +96,7 @@ async def buscar_componente_qualidade(quadrimestre: str = "Q1/26") -> dict:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.get(url, headers=headers)
                 if r.status_code == 200:
                     logger.info("SIAPS: dados de qualidade obtidos com sucesso")
@@ -121,7 +121,7 @@ async def buscar_componente_vinculo(quadrimestre: str = "Q1/26") -> dict:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.get(url, headers=headers)
                 if r.status_code == 200:
                     return {"fonte": "siaps_live", "quadrimestre": quadrimestre, "dados": r.json()}
@@ -148,7 +148,7 @@ async def buscar_equipes_municipio() -> dict:
 
     for url in endpoints:
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 r = await client.get(url, headers=headers)
                 if r.status_code == 200:
                     logger.info("SIAPS: equipes obtidas de %s", url)

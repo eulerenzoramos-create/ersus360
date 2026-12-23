@@ -120,7 +120,7 @@ async def _pec_gql(query: str, variables: dict, token: str | None = None) -> dic
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, verify=False) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             r = await client.post(
                 f"{ESUS_URL}/graphql",
                 json={"query": query, "variables": variables},

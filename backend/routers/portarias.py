@@ -14,6 +14,7 @@ from database import get_db
 from models import Portaria, Municipio, PortariaMunicipio
 from routers.auth import get_current_user, UserOut, exigir_admin_geral
 from tenancy.arquivos import pasta_global
+from tenancy.uploads import ler_arquivo
 from tenancy.escopo import MunicipioDaSessao
 
 router = APIRouter(prefix="/api/portarias", tags=["Portarias"])
@@ -147,17 +148,16 @@ async def upload_pdf(
     if not p:
         raise HTTPException(404, "Portaria não encontrada")
 
-    ext = os.path.splitext(arquivo.filename or "arquivo.pdf")[1]
+    conteudo, ext, _ = await ler_arquivo(arquivo, extensoes={".pdf"}, maximo_mb=30)
     nome_arquivo = f"{uuid.uuid4()}{ext}"
     caminho = os.path.join(pasta_global("portarias"), nome_arquivo)
 
-    conteudo = await arquivo.read()
     with open(caminho, "wb") as f:
         f.write(conteudo)
 
     p.arquivo_pdf = caminho
     await db.commit()
-    return {"ok": True, "arquivo": caminho, "tamanho_kb": len(conteudo) // 1024}
+    return {"ok": True, "arquivo": nome_arquivo, "tamanho_kb": len(conteudo) // 1024}
 
 
 @router.get("/pendentes-dou")

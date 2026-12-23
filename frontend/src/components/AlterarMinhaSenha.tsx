@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { KeyRound, X } from "lucide-react";
 import { api } from "../lib/api";
+import { atualizarToken } from "../lib/sessao";
 
 const inp: React.CSSProperties = { width: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 13, boxSizing: "border-box" };
 const lbl: React.CSSProperties = { display: "block", fontSize: 12, color: "#475569", marginBottom: 10 };
@@ -20,9 +21,10 @@ export default function AlterarMinhaSenha({ onClose }: { onClose: () => void }) 
     if (nova !== conf) return setMsg({ ok: false, texto: "As duas novas senhas não são iguais." });
     setEnviando(true);
     try {
-      await api.post("/api/auth/minha-senha", { senha_atual: atual, senha_nova: nova });
+      const { data } = await api.post("/api/auth/minha-senha", { senha_atual: atual, senha_nova: nova });
+      if (data?.access_token) atualizarToken(data.access_token);
       setAtual(""); setNova(""); setConf("");
-      setMsg({ ok: true, texto: "Senha alterada. Use a nova senha no próximo acesso." });
+      setMsg({ ok: true, texto: "Senha alterada. Os acessos abertos em outros aparelhos foram encerrados." });
     } catch (e: any) {
       const d = e?.response?.data?.detail;
       setMsg({ ok: false, texto: typeof d === "string" ? d : "Não foi possível alterar a senha. Tente novamente." });
