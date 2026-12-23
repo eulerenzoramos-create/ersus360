@@ -9,16 +9,21 @@ export interface Item { a: string; b: string; c: string }
 export type Par = [number, number];
 export interface Dados {
   identificacao: Record<string, string>;
-  equipe: { solicitacao: "nova" | "mudanca" | "ampliacao"; nome: string; unidade: string; cnes: string; ine_esf: string; ine_esb: string; saude_bucal: "nao" | "I" | "II"; ponto: Ponto };
+  equipe: { solicitacao: "nova" | "mudanca" | "ampliacao"; nome: string; unidade: string; cnes: string; ine_esf: string; ine_esb: string; saude_bucal: "nao" | "I" | "II"; territorio: string; ponto: Ponto };
   comunidades: Comunidade[]; apoios: Apoio[]; transportes: Transporte[]; profissionais: Profissional[]; viagens: Viagem[];
   infraestrutura: Item[]; acoes: Item[]; textos: Record<string, string>; percursos: Par[][]; area: Par[];
+}
+export interface Requisito { dispositivo: string; requisito: string; documento: string; redacao: string; redacao_em: string; url: string }
+export interface Normas {
+  conferido_em: string; matriz: Requisito[]; passos: string[];
+  folha: { territorio: string; ine: string; comunidades: { nome: string; pessoas: number | null; hidrografia: string }[]; componentes: { nome: string; quantidade: number }[]; manual: string; fluxo: string };
 }
 export interface Aviso { nivel: "erro" | "atencao"; secao: string; texto: string }
 export interface Projeto {
   id: number; titulo: string; versao: number; atualizado_em: string; atualizado_por: string | null; pode_editar: boolean; dados: Dados;
   fotos: { id: number; alvo: string; legenda: string }[]; soma: { comunidades: number; pessoas: number; familias: number };
   cobertura: { contorno: Par[]; informada: boolean; km2: number | null; distancias: Record<string, number> };
-  contorno: Par[][] | null; limites: Record<string, number>; nome_documento: string; conferencia: Aviso[];
+  contorno: Par[][] | null; limites: Record<string, number>; nome_documento: string; conferencia: Aviso[]; normas: Normas;
   estimativa: { linhas: { item: string; quantidade: number; unitario: number; total: number; norma: string }[]; total_mensal: number; nao_somado: string[]; implantacao: { valor: number; norma: string } | null };
 }
 export interface Importado { pontos: { nome: string; lat: number; lon: number }[]; linhas: { nome: string; pontos: Par[] }[]; areas: { nome: string; pontos: Par[] }[] }

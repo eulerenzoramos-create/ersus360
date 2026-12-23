@@ -22,6 +22,7 @@ from routers.auth import ip_de
 from services import projeto_esfr as E
 from services import projeto_esfr_documento as documento
 from services import projeto_esfr_geo as geo
+from services import projeto_esfr_normas as normas
 from services import radar_aps as radar
 from services import radar_aps_saida as saida
 from services.radar_aps_documentos import _nome_municipio
@@ -65,15 +66,18 @@ async def _contorno(db: AsyncSession, current) -> tuple[Municipio, list | None]:
 async def _detalhe(db: AsyncSession, current, p: ProjetoEsfr) -> dict:
     d = E.Dados.model_validate(p.dados)
     params = await E.parametros(db, current.municipio_id)
-    _, contorno = await _contorno(db, current)
+    m, contorno = await _contorno(db, current)
+    prof, logistica = E.limites(params, normas.territorio(d.equipe.territorio, m.uf))
     fotos = (await db.execute(select(ProjetoEsfrFoto.id, ProjetoEsfrFoto.alvo, ProjetoEsfrFoto.legenda)
                               .where(ProjetoEsfrFoto.projeto_id == p.id).order_by(ProjetoEsfrFoto.id))).all()
     return {"id": p.id, "titulo": p.titulo, "versao": p.versao, "atualizado_em": p.atualizado_em, "atualizado_por": p.atualizado_por,
             "pode_editar": bool(current.administrador_geral or current.role in PERFIS_EDICAO),
             "dados": d.model_dump(), "fotos": [{"id": a, "alvo": b, "legenda": c} for a, b, c in fotos],
-            "soma": E.soma(d), "cobertura": geo.cobertura(d), "contorno": contorno, "limites": E.limites(params) | E.LIMITE_LOGISTICA,
-            "estimativa": E.estimativa(d, params), "nome_documento": documento.titulo(d),
-            "conferencia": E.conferir(d, params, await E.equipes_cnes(db, current.municipio_id), contorno, [f.alvo for f in fotos])}
+            "soma": E.soma(d), "cobertura": geo.cobertura(d), "contorno": contorno, "limites": prof | logistica,
+            "estimativa": E.estimativa(d, params, m.uf), "nome_documento": documento.titulo(d),
+            "conferencia": E.conferir(d, params, await E.equipes_cnes(db, current.municipio_id), contorno, [f.alvo for f in fotos], m.uf),
+            "normas": {"conferido_em": normas.CONFERIDO_EM, "matriz": normas.MATRIZ, "passos": normas.passos(d.equipe.solicitacao),
+                       "folha": normas.folha(d, m.uf)}}
 
 
 @router.get("")

@@ -1,4 +1,4 @@
-// Projeto da equipe de Saúde da Família Ribeirinha (eSFR) — modelo da NT 282/2023, com mapa da área coberta (/api/projeto-esfr)
+// Projeto da equipe de Saúde da Família Ribeirinha (eSFR) — normas vigentes, folha do Gerência APS e mapa da área coberta (/api/projeto-esfr)
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
@@ -8,11 +8,12 @@ import { useMunicipioAtivo } from "../lib/municipio";
 import { Aviso, C, Cartao, Numero, botao, erroDe, inteiro, td, tdD, th, thD } from "../components/radarApsUi";
 import { Texto, grade, perigo, secundario } from "../components/projetoEsfr/Campos";
 import { Mapa } from "../components/projetoEsfr/Mapa";
+import { NormasEnvio } from "../components/projetoEsfr/NormasEnvio";
 import { ApoioTransporte, EquipeGestao, ListaComunidades, Profissionais, Textos, Viagens } from "../components/projetoEsfr/Secoes";
 import type { Dados, Projeto } from "../components/projetoEsfr/tipos";
 
 const URL_API = "/api/projeto-esfr", FORMATO = "ersus360-projeto-esfr";
-const ABAS = [["resumo", "Conferência"], ["equipe", "Equipe e gestão"], ["comunidades", "Comunidades"], ["mapa", "Mapa"], ["profissionais", "Profissionais"], ["viagens", "Viagens"], ["apoio", "Apoio e transporte"], ["textos", "Textos"]] as const;
+const ABAS = [["resumo", "Conferência"], ["equipe", "Equipe e gestão"], ["comunidades", "Comunidades"], ["mapa", "Mapa"], ["profissionais", "Profissionais"], ["viagens", "Viagens"], ["apoio", "Apoio e transporte"], ["textos", "Textos"], ["normas", "Normas e envio"]] as const;
 const ABA_DA_SECAO: Record<string, string> = { identificacao: "equipe", equipe: "equipe", comunidades: "comunidades", mapa: "mapa", profissionais: "profissionais", viagens: "viagens", apoios: "apoio", transportes: "apoio", textos: "textos" };
 const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const quando = (s: string) => new Date(s + (/Z|[+-]\d\d:/.test(s) ? "" : "Z")).toLocaleString("pt-BR");
@@ -47,7 +48,7 @@ function Lista({ abrir }: { abrir: (id: number) => void }) {
   }
   return <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0,1fr)" }}>
     <header><h1 style={{ margin: 0, fontSize: 24, color: C.navy }}>Projeto da equipe ribeirinha</h1>
-      <p style={{ margin: "6px 0 0", color: C.muted, fontSize: 14 }}>Monte o projeto da eSFR no modelo da Nota Técnica 282/2023, com o mapa de toda a área coberta.</p></header>
+      <p style={{ margin: "6px 0 0", color: C.muted, fontSize: 14 }}>Monte o projeto da eSFR pelas normas vigentes, com o mapa de toda a área coberta e os dados para o Gerência APS.</p></header>
     {erro && <Aviso>{erro}</Aviso>}
     {l.isError && <Aviso>{erroDe(l.error)}</Aviso>}
     <Cartao titulo="Projetos">{l.isLoading ? <p style={{ color: C.muted }}>Carregando…</p> : !l.data?.projetos.length ? <p style={{ margin: 0, color: C.muted }}>Nenhum projeto ainda.</p>
@@ -117,6 +118,7 @@ function Editor({ pid, voltar }: { pid: number; voltar: () => void }) {
         <div style={{ marginTop: 12 }}><button type="button" style={perigo} disabled={excluir.isPending} onClick={() => { if (window.confirm("Excluir este projeto?")) excluir.mutate(); }}>Excluir projeto</button></div>{excluir.isError && <Aviso>{erroDe(excluir.error)}</Aviso>}</Cartao>}
     </>}
     {aba === "mapa" && <Mapa {...comuns} />}
+    {aba === "normas" && <NormasEnvio normas={pr.normas} sujo={sujo} abrir={setAba} />}
     <fieldset disabled={!editar} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {aba === "equipe" && <EquipeGestao {...comuns} />}{aba === "comunidades" && <ListaComunidades {...comuns} />}{aba === "profissionais" && <Profissionais {...comuns} />}
       {aba === "viagens" && <Viagens {...comuns} />}{aba === "apoio" && <ApoioTransporte {...comuns} recarregar={recarregar} />}{aba === "textos" && <Textos {...comuns} recarregar={recarregar} />}</fieldset>

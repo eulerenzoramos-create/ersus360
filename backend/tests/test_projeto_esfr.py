@@ -14,6 +14,7 @@ from models.projeto_esfr import ProjetoEsfr
 from services import projeto_esfr as E
 from services import projeto_esfr_documento as doc
 from services import projeto_esfr_geo as geo
+from services import projeto_esfr_normas as N
 from services import radar_aps_saida as saida
 from tests.test_isolamento_tenant import _auditoria, _h, _token, ambiente  # noqa: F401 (fixture)
 
@@ -77,10 +78,54 @@ async def test_conferencia_aponta_os_erros(ambiente):
     r = E.conferir(E.Dados.model_validate(d), p, cnes, quadrado, ["ap1"])
     erros, atencao = _textos(r, "erro"), _textos(r, "atencao")
     for x in ("12 pedidos; a norma permite até 11", "1 sem coordenada: Três Barras", "Fora do cronograma de viagens: Três Barras", "mas no CNES é uma equipe de Saúde Bucal",
-              "estão iguais", "Falta foto com placa de identificação (embarcações): Barco 1, Barco 2"):
+              "estão iguais"):
         assert x in erros, x
     assert "Em mais de uma das embarcações: São João" in atencao and "mapa simplificado do IBGE" in atencao and "São João" in atencao
-    assert "(unidades de apoio): Escola" not in erros
+    assert "(embarcações): Barco 1, Barco 2" in atencao and "(unidades de apoio): Escola" not in atencao and "foto" not in erros
+    assert "Com INEP no lugar do CNES: Escola Teste" in atencao and "sem os dias do mês" in atencao
+
+
+async def test_dias_do_mes_60_dias_e_rio_obrigatorio(ambiente):
+    p = await _params(ambiente["Session"])
+    d = _dados(viagens=[{"permanencia": "01º ao 06º dia", "comunidades": ["a", "b", "c"]}, {"permanencia": "7 a 13", "comunidades": ["a"]},
+                        {"permanencia": "18º dia", "atividade": "Educação permanente"}])
+    d["comunidades"][1]["rio"] = ""
+    erros = _textos(E.conferir(E.Dados.model_validate(d), p, uf="AM"), "erro")
+    assert "13 dia(s) de atendimento" in erros and "1 dia(s) de educação permanente" in erros and "1 sem rio de acesso, que o Gerência APS exige: São João" in erros
+    d["viagens"][1]["permanencia"], d["viagens"][2]["permanencia"] = "7 a 14", "18 e 19"
+    r = E.conferir(E.Dados.model_validate(d), p, uf="AM")
+    assert "atendimento;" not in _textos(r, "erro") and "1 viagem(ns) sem os dias" in _textos(r, "atencao")
+
+
+@pytest.mark.parametrize("texto,dias", [("03º ao 06º dia", {3, 4, 5, 6}), ("dia 5", {5}), ("18º dia", {18}), ("1-3", {1, 2, 3}), ("3 dias", None), ("", None), ("6 a 3", None), ("1 a 40", None),
+                                        ("2h", None), ("1 a 3 horas", None)])
+def test_le_os_dias_da_permanencia(texto, dias):
+    assert N.dias_de(texto) == dias
+
+
+async def test_limites_por_territorio(ambiente):
+    p = await _params(ambiente["Session"])
+    assert [N.territorio("", u) for u in ("AM", "MA", "MS", "SP", None)] == ["rio_al", None, None, "rio_fora", None]
+    cheio, log = E.limites(p, "rio_al")
+    assert cheio["aux_tec_enfermagem"] == 11 and log == {"embarcacao": 4, "pickup": 2, "apoio": 4}
+    assert E.limites(p, "costa_al") == ({k: v // 2 for k, v in cheio.items()}, log)                        # só os profissionais caem pela metade
+    prof, log = E.limites(p, "rio_fora")
+    assert prof["aux_tec_enfermagem"] == 5 and prof["nivel_superior"] == 1 and log == {"embarcacao": 2, "pickup": 1, "apoio": 2}
+    d = E.Dados.model_validate(_dados())
+    assert "10 pedidos; a norma permite até 5" in _textos(E.conferir(d, p, uf="SP"), "erro")
+    assert "Informe o tipo de território" in _textos(E.conferir(d, p, uf="MA"), "erro")
+    assert "território" not in _textos(E.conferir(d, p, uf="AM"))
+    assert E.estimativa(d, p, "SP")["total_mensal"] == 24000 + 5 * 2375 + 5000 + 4000 + 6000
+
+
+def test_matriz_e_folha_do_gerencia_aps():
+    assert all(m["url"].startswith("https://") and ".gov.br/" in m["url"] and m["documento"] and m["redacao_em"] <= m["conferido_em"] for m in N.MATRIZ)
+    assert set(N._PASSOS) == set(E.SOLICITACOES) and not any("282" in str(x) for x in (N.MATRIZ, N.BASE_NORMATIVA, N._PASSOS))
+    assert "Confirme" in str(N.passos("mudanca")) and "Confirme" not in str(N.passos("mudanca", documento=True))
+    f = N.folha(E.Dados.model_validate(_dados()), "AM")
+    assert f["territorio"].startswith("Rios (Amazônia Legal") and f["ine"] == "0000000001"
+    assert f["comunidades"][0] == {"nome": "Água Boa", "pessoas": 100, "hidrografia": "Rio Teste"}
+    assert {c["nome"]: c["quantidade"] for c in f["componentes"]}["Auxiliar ou técnico de enfermagem"] == 10
 
 
 def test_dados_recusam_coordenada_trocada_e_campo_estranho():
@@ -144,8 +189,9 @@ async def test_documento_com_mapa_foto_e_somas_iguais(ambiente):
     w = Document(io.BytesIO(saida.gerar(m, "docx")))
     texto = "\n".join([p.text for p in w.paragraphs] + ["|".join(c.text for c in r.cells) for t in w.tables for r in t.rows])
     assert len(w.inline_shapes) == 2 and "Fachada" in texto and "Sobra" not in texto
-    for x in ("Total|—|—|—|180|36", "Escola Teste|INEP 13000001|Água Boa, São João|Água Boa: Centro|—|150", "Barco 1|São João, Três Barras|Porto|—|80", "[INFORMAR: CNPJ do FMS]"):
+    for x in ("Total|—|—|—|180|36", "Nota Técnica nº 53/2026", "Escola Teste|INEP 13000001|Água Boa, São João|Água Boa: Centro|—|150", "Barco 1|São João, Três Barras|Porto|—|80", "[INFORMAR: CNPJ do FMS]"):
         assert x in texto, x
+    assert "282/2023" not in texto and "282/2023" not in m.rodape and "Fotos das embarcações" not in texto
     assert saida.gerar(m, "pdf")[:4] == b"%PDF"
     vazio = doc.montar(E.Dados(), "Apuí", "AM", await _params(ambiente["Session"]), None, [])
     assert all(saida.gerar(vazio, f) for f in ("docx", "pdf"))
@@ -164,6 +210,7 @@ async def test_rotas_ciclo_completo_e_isolamento(ambiente, monkeypatch):
     pid = (await c.post(URL, json={"titulo": "Teste", "dados": _dados()}, headers=g)).json()["id"]
     p = (await c.get(f"{URL}/{pid}", headers=leitor)).json()
     assert p["soma"]["pessoas"] == 180 and p["pode_editar"] is False and "equipe de Saúde Bucal" in _textos(p["conferencia"])
+    assert p["normas"]["matriz"] and p["normas"]["folha"]["ine"] == "0000000001" and p["dados"]["equipe"]["territorio"] == ""
     corpo = {"titulo": "Teste 2", "dados": p["dados"], "versao": 1}
     assert (await c.put(f"{URL}/{pid}", json=corpo, headers=g)).json()["versao"] == 2
     assert (await c.put(f"{URL}/{pid}", json=corpo, headers=g)).status_code == 409

@@ -1,5 +1,5 @@
 """
-Projeto de credenciamento da equipe de Saúde da Família Ribeirinha (eSFR) — modelo do Anexo VIII da NT 282/2023.
+Projeto de credenciamento da equipe de Saúde da Família Ribeirinha (eSFR) — regras em services/projeto_esfr_normas.py.
 
 Dado interno do município (sempre com municipio_id). Só totais por comunidade: nenhum campo é para dado de cidadão.
 """
