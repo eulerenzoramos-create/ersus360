@@ -15,7 +15,8 @@ export function EquipeGestao({ d, setD }: P) {
   const id = (k: string, r: string, dica?: string) => <Texto key={k} rotulo={r} dica={dica} valor={d.identificacao[k] ?? ""} onChange={v => setD(x => ({ ...x, identificacao: { ...x.identificacao, [k]: v } }))} />;
   return <div style={pilha}>
     <Cartao titulo="Equipe"><div style={grade()}>
-      <Escolha rotulo="Tipo de solicitação" valor={e.solicitacao} onChange={v => set({ solicitacao: v as any })} opcoes={[["nova", "Nova equipe"], ["mudanca", "Mudança de modalidade"], ["ampliacao", "Ampliação"]]} />
+      <Escolha rotulo="Tipo de solicitação" valor={e.solicitacao} onChange={v => set({ solicitacao: v as any })} opcoes={[["nova", "Nova equipe"], ["mudanca", "Mudança de tipo de eSF para eSFR"], ["ampliacao", "Ampliação e componentes extras"]]} />
+      <Escolha rotulo="Tipo de território" valor={e.territorio ?? ""} onChange={v => set({ territorio: v })} opcoes={[["", "Automático, pelo estado"], ["rio_al", "Rios, na Amazônia Legal ou Pantanal"], ["costa_al", "Costeiro ou marítimo, na Amazônia Legal ou Pantanal"], ["rio_fora", "Rios, fora da Amazônia Legal e do Pantanal"], ["costa_fora", "Costeiro ou marítimo, fora da Amazônia Legal e do Pantanal"]]} />
       <Texto rotulo="Nome da equipe" valor={e.nome} onChange={v => set({ nome: v })} /><Texto rotulo="UBS" valor={e.unidade} onChange={v => set({ unidade: v })} />
       <Texto rotulo="CNES da UBS (7 números)" valor={e.cnes} onChange={v => set({ cnes: dig(v, 7) })} />
       <Texto rotulo="INE da Saúde da Família (10 números)" valor={e.ine_esf} onChange={v => set({ ine_esf: dig(v, 10) })} />

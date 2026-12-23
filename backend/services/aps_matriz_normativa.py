@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import aps_parametros as ap
 from services import fns_portarias_normas as N
+from services.projeto_esfr_normas import U_NT53
 
 CONFERIDO_EM = "2026-11-26"
 
@@ -171,6 +172,8 @@ MODALIDADES: list[dict] = [
                URL_PRC2, "Anexo XXII, arts. 16 a 20"),
             _n("PRC GM/MS nº 2/2017, Anexo XXII", "vigente", "Composição e profissionais adicionais da eSFR.", URL_PRC2,
                "Anexo XXII, arts. 16 a 20"),
+            _n("NT nº 53/2026-COHC/CGFAP/DEAPS/SAPS/MS", "vigente", "Fluxo de solicitação no Gerência APS; revogou a NT nº 282/2023.",
+               U_NT53),
         ],
         "criterios": [
             _c("composicao", "Composição mínima", "composicao", "PRC2_ESFR_18", "CNES + e-Gestor",
@@ -187,8 +190,9 @@ MODALIDADES: list[dict] = [
                 "regra.eSFR.adicional.aux_tec_enfermagem", "regra.eSFR.adicional.aux_tec_saude_bucal",
                 "regra.eSFR.adicional.nivel_superior")),
         ],
-        "pendencias": ["Carga horária individual da eSFR: o Anexo XXII (arts. 16 a 20) não fixa carga horária por "
-                       "profissional; a regra não é presumida até ser conferida no texto oficial (PNAB, item 3.6)."],
+        "pendencias": ["Carga horária da eSFR: a norma fixa dias, não horas por semana. São no mínimo 14 dias de atendimento por mês, "
+                       "8 horas por dia, e 2 dias de educação permanente, registro e planejamento (Anexo XXII, art. 22). "
+                       "O CNES não informa os dias; confira pelo cronograma da equipe."],
         "financiamento": ("esfr.", "vinculo.eSFR.", "qualidade.eSFR."),
     },
     {

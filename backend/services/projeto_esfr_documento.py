@@ -1,20 +1,16 @@
 """
-Projeto da eSFR em Word ou PDF, na sequência do Anexo VIII da Nota Técnica 282/2023 (com o item 8.3, pick-up, da PRT 5.850/2024).
+Projeto da eSFR em Word ou PDF, com o conteúdo do plano de implantação do fluxo
+oficial (Gerência APS; NT 53/2026 e art. 28 do Anexo XXII da PRC 2/2017). Mantém a ordem dos capítulos usada até a NT 282/2023, revogada.
 
 O que falta sai como [INFORMAR: …]. As somas vêm de projeto_esfr.soma, iguais em todas as tabelas.
 """
 from __future__ import annotations
 
 from services import projeto_esfr as E
+from services import projeto_esfr_normas as N
 from services.projeto_esfr_geo import cobertura
 from services.radar_aps_documentos import brl
 from services.radar_aps_saida import Documento, Secao, Tabela
-
-APROVACAO = [
-    "Projeto de implantação da eSFR, conforme o Anexo VIII da Nota Técnica nº 282/2023.",
-    "Análise e parecer do projeto emitidos pela gestão estadual.",
-    "Resolução de aprovação da Comissão Intergestores Bipartite (CIB) ou, se houver, da Comissão Intergestores Regional (CIR), assinada, com nome e cargo.",
-]
 
 
 def _f(v, o_que: str) -> str:
@@ -101,23 +97,26 @@ def montar(d: E.Dados, municipio: str, uf: str, params: dict, mapa: bytes | None
          _f(c.ponto.origem, "origem") + ("" if c.ponto.conferido else " (a conferir)")] for n, c in enumerate(d.comunidades, 1)], [.5, 2, 1.4, 1.4, 1.6, 2.4]),
         notas=["Datum WGS 84. A distância em linha reta não é a distância percorrida pelo rio ou pela estrada."])
     sec("6. Programação de viagens")
+    dias = N.dias_do_cronograma(d.viagens)
     sec("6.1 Cronograma mensal", tabela=Tabela(["Dias", "Percurso", "Distância/tempo", "Comunidades atendidas", "Permanência", "Pessoas", "Famílias"], [
         [_f(v.dias, "dias"), _f(v.percurso, "percurso"), _f(v.deslocamento, "tempo"), lst(v.comunidades) + (f"\n{v.atividade}" if v.atividade else ""),
          _f(v.permanencia, "período"), E.soma(d, v.comunidades)["pessoas"], E.soma(d, v.comunidades)["familias"]] if v.comunidades
         else [_f(v.dias, "dias"), v.percurso or "—", v.deslocamento or "—", _f(v.atividade, "atividade"), v.permanencia or "—", "—", "—"]
-        for v in d.viagens] or [["[INFORMAR: cronograma]"] + [""] * 6], [1, 1.5, 1.3, 2.6, 1.4, .9, .9]))
+        for v in d.viagens] or [["[INFORMAR: cronograma]"] + [""] * 6], [1, 1.5, 1.3, 2.6, 1.4, .9, .9]),
+        notas=[] if not d.viagens or dias["nao_lidos"] else [f"Dias de atendimento no mês: {dias['atendimento']}. Dias de educação permanente, registro e planejamento: {dias['planejamento']}."])
     sec("7. Infraestrutura da UBS", paragrafos=texto(t.infraestrutura, "estrutura física e equipamentos") if t.infraestrutura or not d.infraestrutura else [],
         tabela=Tabela(["Ambiente", "Equipamento", "Quantidade"], [[x.a, x.b, x.c] for x in d.infraestrutura], [2, 3, 1]) if d.infraestrutura else None,
         imagens=imagens({"ubs"}))
     sec("8. Componentes extras")
     if d.apoios:
         sec("8.1 Unidades de apoio para o atendimento descentralizado", paragrafos=["Justificativa:", *texto(t.justificativa_apoio, "justificativa")],
-            tabela=Tabela(["Nome da unidade de apoio", "INEP/CNES", "Comunidades atendidas", "Localização", "Rio", "Pessoas"], [
+            tabela=Tabela(["Nome da unidade de apoio", "CNES/INEP", "Comunidades atendidas", "Localização", "Rio", "Pessoas"], [
                 [_f(a.nome, "nome"), f"{a.codigo_tipo} {_f(a.codigo, 'código')}", lst(a.comunidades),
                  (f"{nome[a.sede]}: " if a.sede in nome else "") + _f(a.localizacao, "localização detalhada"), a.rio or "—", E.soma(d, a.comunidades)["pessoas"]]
                 for a in d.apoios], [2, 1.3, 2.4, 2.6, 1.2, .9]))
         f = imagens({a.id for a in d.apoios})
-        sec("8.1.1 Fotos das unidades de apoio", imagens=f, paragrafos=[] if f else ["[INFORMAR: fotos com placa de identificação]"])
+        if f:
+            sec("8.1.1 Fotos das unidades de apoio", imagens=f)
     for tipo, num, nt, just in (("embarcacao", "8.2", "Embarcações de pequeno porte exclusivas para deslocamento da equipe", t.justificativa_embarcacao),
                                 ("pickup", "8.3", "Veículo pick-up com cabine dupla e tração 4x4 exclusivo para deslocamento da equipe", t.justificativa_pickup)):
         v = [x for x in d.transportes if x.tipo == tipo]
@@ -128,21 +127,22 @@ def montar(d: E.Dados, municipio: str, uf: str, params: dict, mapa: bytes | None
                 [_f(x.nome, "nome"), lst(x.comunidades), _f(x.localizacao, "localização detalhada"), x.rio or "—", E.soma(d, x.comunidades)["pessoas"]] for x in v],
                 [1.8, 2.8, 2.6, 1.2, .9]))
         f = imagens({x.id for x in v})
-        sec(f"{num}.1 Fotos " + ("das embarcações" if tipo == "embarcacao" else "dos veículos"), imagens=f,
-            paragrafos=[] if f else ["[INFORMAR: fotos com placa de identificação]"])
+        if f:
+            sec(f"{num}.1 Fotos " + ("das embarcações" if tipo == "embarcacao" else "dos veículos"), imagens=f)
     sec("9. Rede de atenção à saúde", paragrafos=texto(t.rede, "serviços disponíveis e referências"))
     sec("10. Ações desenvolvidas", paragrafos=texto(t.acoes, "ações da equipe") if t.acoes or not d.acoes else [],
         tabela=Tabela(["Atividades", "Ações", "Programa"], [[x.a, x.b, x.c] for x in d.acoes], [3, 3, 1.4]) if d.acoes else None)
     sec("11. Gestão do processo de trabalho", paragrafos=texto(t.gestao, "planejamento, educação permanente e sistema de informação"))
     sec("12. Monitoramento e avaliação", paragrafos=texto(t.monitoramento, "acompanhamento dos indicadores"))
-    est = E.estimativa(d, params)
+    est = E.estimativa(d, params, uf)
     sec("Anexo – Estimativa do incentivo federal mensal", tabela=Tabela(["Item", "Qtd.", "Valor unitário", "Total mensal", "Norma"], [
         [x["item"], x["quantidade"], brl(x["unitario"]), brl(x["total"]), x["norma"]] for x in est["linhas"]]
         + [["Total mensal estimado", "", "", brl(est["total_mensal"]), ""]], [2.4, .6, 1.3, 1.3, 2.6]),
         notas=["Estimativa pelos valores da norma; o repasse depende do credenciamento, do cadastro no CNES e da manutenção dos requisitos.",
                *([f"Implantação, em parcela única: {brl(est['implantacao']['valor'])} ({est['implantacao']['norma']})."] if est["implantacao"] else []),
                *(f"Não somado — {x}" for x in est["nao_somado"])])
-    sec("Documentos que acompanham o projeto", itens=APROVACAO)
+    sec("Base normativa", itens=N.BASE_NORMATIVA)
+    sec("Etapas e documentos da solicitação", itens=N.passos(e.solicitacao, documento=True))
     sec(alinhamento="centro", paragrafos=["", "", "_" * 40, _f(i.secretario, "nome de quem assina"), "Secretário(a) Municipal de Saúde"])
     return Documento(titulo(d), f"{municipio}/{uf} – {_f(i.mes_ano, 'mês e ano')}", s,
-                     f"Secretaria Municipal de Saúde de {municipio}/{uf} · Projeto eSFR conforme a NT nº 282/2023 · MINUTA para conferência e assinatura")
+                     f"Secretaria Municipal de Saúde de {municipio}/{uf} · Projeto eSFR conforme a {N.BASE_CURTA} · MINUTA para conferência e assinatura")

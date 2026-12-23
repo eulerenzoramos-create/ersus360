@@ -117,7 +117,7 @@ export const NAV_ITEMS: NavItem[] = [
   // ACS
   { id:"projeto-ribeirinha",  category:"Gestão", subcategory:"Atenção Primária e ACS", order:300, iconName:"Map", isNew:true,
     title:"Projeto da equipe ribeirinha", shortTitle:"Projeto ribeirinha", route:"/projeto-ribeirinha",
-    description:"Projeto de credenciamento da eSFR no modelo do Ministério, com mapa das comunidades e da área coberta",
+    description:"Projeto de credenciamento da eSFR pelas normas vigentes, com mapa das comunidades e da área coberta",
     keywords:["ribeirinha","esfr","projeto","credenciamento","mapa","comunidades","território","embarcação","unidade de apoio","gps","kml"] },
 
   { id:"acs-painel",          category:"Gestão", subcategory:"Atenção Primária e ACS", order:301, iconName:"BarChart3",
