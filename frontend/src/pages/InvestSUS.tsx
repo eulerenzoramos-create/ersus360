@@ -759,7 +759,7 @@ const MODALIDADES_FEDERAIS = ["rp6", "rp7", "rp8", "programa"];
 
 // Fases de acompanhamento (campo `fase` da API) — o status oficial é sempre exibido junto
 const FASES: Record<string, string> = {
-  a_cadastrar: "Disponível / a cadastrar", cadastrada: "Cadastrada", enviada: "Enviada",
+  a_cadastrar: "Disponível / a cadastrar", rascunho: "Rascunho", cadastrada: "Cadastrada", enviada: "Enviada",
   em_analise: "Em análise", em_diligencia: "Em diligência", em_reanalise: "Em reanálise",
   aprovada: "Aprovada", rejeitada: "Rejeitada", cancelada: "Cancelada", empenhada: "Empenhada",
   paga: "Paga", em_execucao: "Em execução", concluida: "Concluída",

@@ -241,6 +241,7 @@ def classificar_situacao(texto) -> str | None:
 
 FASES: dict[str, str] = {
     "a_cadastrar": "Disponível / a cadastrar",
+    "rascunho": "Rascunho",
     "cadastrada": "Cadastrada",
     "enviada": "Enviada",
     "em_analise": "Em análise",
@@ -261,7 +262,7 @@ _FASE_POR_SITUACAO: dict[str, str] = {
     "indicacao_parlamentar": "a_cadastrar",
     "beneficiario_indicado": "a_cadastrar",
     "prazo_cadastramento": "a_cadastrar",
-    "proposta_elaboracao": "a_cadastrar",
+    "proposta_elaboracao": "rascunho",  # proposta iniciada no InvestSUS, ainda não cadastrada
     "proposta_cadastrada": "cadastrada",
     "proposta_enviada": "enviada",
     "em_analise": "em_analise",
@@ -305,7 +306,7 @@ def situacoes_da_fase(fase: str) -> list[str]:
 # ── Valor aprovado ────────────────────────────────────────────────────────────
 # A lista do InvestSUS só traz "valor" (o valor da proposta). Ele só pode ser lido como aprovado
 # quando a própria situação oficial diz que houve aprovação; antes disso é valor indicado.
-FASES_SEM_APROVACAO = frozenset({"a_cadastrar", "cadastrada", "enviada", "em_analise", "em_diligencia",
+FASES_SEM_APROVACAO = frozenset({"a_cadastrar", "rascunho", "cadastrada", "enviada", "em_analise", "em_diligencia",
                                  "em_reanalise", "rejeitada"})
 # Fontes automáticas que copiavam o valor da proposta para o aprovado. Valor digitado pelo técnico
 # (cadastro manual) não é alterado.
