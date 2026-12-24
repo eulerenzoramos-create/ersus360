@@ -89,3 +89,43 @@ async def test_envio_diario_com_email_ok_so_alerta_no_sino(db_session, municipio
     await svc._salvar_portarias_db([p], DIA, {}, {"ok": True}, avisar_por_email=False)
     assert len((await db_session.execute(select(Alerta))).scalars().all()) == 1
     assert banco == []
+
+
+async def test_portaria_salva_sem_texto_e_completada_e_avisa_uma_vez(db_session, municipio, banco):
+    """Portarias de 02–03/12/2026 foram salvas sem o texto integral: nova leitura do DOU completa o texto
+    e, se citar Apuí, marca e avisa uma única vez; as que não citam só ganham o texto."""
+    municipio.codigo_ibge = svc.MUNICIPIO_IBGE
+    await db_session.commit()
+    brutos = [
+        {"title": "PORTARIA GM/MS Nº 12.630, DE 2 DE DEZEMBRO DE 2026", "orgaoName": "Ministério da Saúde",
+         "content": "Anexo: AM 130014 APUÍ R$ 120.000,00", "urlAddress": "https://www.in.gov.br/web/dou/-/p-12630"},
+        {"title": "PORTARIA GM/MS Nº 12.631, DE 2 DE DEZEMBRO DE 2026", "orgaoName": "Ministério da Saúde",
+         "content": "Anexo: AM 130260 MANAUS R$ 90.000,00", "urlAddress": "https://www.in.gov.br/web/dou/-/p-12631"},
+    ]
+    portarias = [svc._classificar(p, DIA) for p in brutos]
+    # Como estavam no banco antes: sem corpo, sem menções, relevância federal
+    for p in portarias:
+        db_session.add(PortariaDOU(
+            titulo=p["_titulo"], numero=p["_numero"], data_publicacao=DIA.isoformat(), orgao=p["_orgao"],
+            relevancia="federal", prioridade="normativo", status="processado",
+            chave_dedup=p.get("_chave_dedup") or svc._gerar_chave_dedup(p)))
+    await db_session.commit()
+
+    await svc._salvar_portarias_db(portarias, DIA, {}, {"ok": False}, modo="manual")
+
+    rows = (await db_session.execute(select(PortariaDOU))).scalars().all()
+    assert len(rows) == 2  # nada inserido em duplicidade
+    apui = next(r for r in rows if "12.630" in r.titulo)
+    outra = next(r for r in rows if "12.631" in r.titulo)
+    await db_session.refresh(apui)
+    await db_session.refresh(outra)
+    assert apui.relevancia == "apui" and "130014" in apui.mencoes_municipio and "APUÍ" in apui.corpo_completo
+    assert outra.relevancia == "federal" and outra.mencoes_municipio is None and "MANAUS" in outra.corpo_completo
+    alertas = (await db_session.execute(select(Alerta))).scalars().all()
+    assert len(alertas) == 1 and "12.630" in alertas[0].titulo
+    assert len(banco) == 1 and "p-12630" in banco[0][1]
+
+    # Leitura seguinte: já tem texto, nada repetido
+    await svc._salvar_portarias_db(portarias, DIA, {}, {"ok": False}, modo="varredura")
+    assert len((await db_session.execute(select(Alerta))).scalars().all()) == 1
+    assert len(banco) == 1
